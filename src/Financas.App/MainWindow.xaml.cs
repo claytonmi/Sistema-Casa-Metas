@@ -1,23 +1,17 @@
-﻿using System.Text;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using Financas.App.Views;
+using Wpf.Ui;
+using Wpf.Ui.Abstractions;
+using Wpf.Ui.Controls;
 
 namespace Financas.App;
 
-/// <summary>
-/// Interaction logic for MainWindow.xaml
-/// </summary>
-public partial class MainWindow : Window
+public partial class MainWindow : FluentWindow
 {
-    public MainWindow()
+    public MainWindow(INavigationViewPageProvider provedorPaginas, IContentDialogService dialogos)
     {
         InitializeComponent();
+        Navegacao.SetPageProviderService(provedorPaginas);
+        dialogos.SetDialogHost(HostDialogos);
+        Loaded += (_, _) => Navegacao.Navigate(typeof(InicioPage));
     }
 }

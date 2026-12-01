@@ -1,13 +1,149 @@
-﻿using System.Configuration;
-using System.Data;
+﻿using System.Globalization;
 using System.Windows;
+using System.Windows.Threading;
+using Financas.App.Infra;
+using Financas.App.ViewModels;
+using Financas.App.Views;
+using Financas.Application;
+using Financas.Application.Configuracoes;
+using Financas.Application.Recorrencias;
+using Financas.Domain;
+using Financas.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Wpf.Ui;
+using Wpf.Ui.Abstractions;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+using MessageBox = System.Windows.MessageBox;
+using MessageBoxButton = System.Windows.MessageBoxButton;
 
 namespace Financas.App;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
-}
+    private IHost? _host;
 
+    /// <summary>Caminho do banco; FINANCAS_DB (se definida) sobrepõe o padrão em LocalAppData.</summary>
+    public static string CaminhoPadraoBanco() =>
+        Environment.GetEnvironmentVariable("FINANCAS_DB") is { Length: > 0 } env
+            ? env
+            : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Financas", "financas.db");
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        try
+        {
+            // 1. Cultura pt-BR
+            var cultura = new CultureInfo("pt-BR");
+            CultureInfo.DefaultThreadCurrentCulture = cultura;
+            CultureInfo.DefaultThreadCurrentUICulture = cultura;
+            Thread.CurrentThread.CurrentCulture = cultura;
+            Thread.CurrentThread.CurrentUICulture = cultura;
+            FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage(cultura.IetfLanguageTag)));
+
+            // 2. Host com DI
+            var caminho = CaminhoPadraoBanco();
+            _host = Host.CreateDefaultBuilder()
+                .ConfigureServices(s => ConfigurarServicos(s, caminho))
+                .Build();
+            await _host.StartAsync();
+
+            DispatcherUnhandledException += AoFalharSemTratamento;
+
+            // 3. Banco (em falha, avisa e encerra sem tocar no arquivo)
+            try
+            {
+                await _host.Services.GetRequiredService<DbInicializador>().InicializarAsync();
+            }
+            catch (FalhaBancoException ex)
+            {
+                MessageBox.Show(
+                    $"{ex.Message}\n\nCaminho: {ex.Caminho}\n\nDetalhe: {ex.InnerException?.Message}",
+                    "Finanças - falha no banco de dados", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
+
+            // 4. Janela de recorrências
+            await _host.Services.GetRequiredService<RecorrenciaService>().CompletarJanelaAsync();
+
+            // 5. Tema
+            var tema = await _host.Services.GetRequiredService<ConfiguracaoService>().ObterTemaAsync();
+            AplicarTema(tema);
+
+            // 6. Janela principal
+            var janela = _host.Services.GetRequiredService<MainWindow>();
+            janela.Show();
+            if (tema == TemaApp.Sistema) SystemThemeWatcher.Watch(janela, WindowBackdropType.Mica, true);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Finanças - erro ao iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+        }
+    }
+
+    public static void AplicarTema(TemaApp tema)
+    {
+        var aplicado = tema switch
+        {
+            TemaApp.Claro => ApplicationTheme.Light,
+            TemaApp.Escuro => ApplicationTheme.Dark,
+            _ => ApplicationThemeManager.GetSystemTheme() == SystemTheme.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light,
+        };
+        ApplicationThemeManager.Apply(aplicado, WindowBackdropType.Mica, true);
+    }
+
+    private static void ConfigurarServicos(IServiceCollection s, string caminho)
+    {
+        s.AddSingleton(new CaminhoBanco(caminho));
+        s.AddSingleton(new DbInicializador(caminho));
+        s.AddInfraestrutura(caminho);
+        s.AddAplicacao();
+        s.AddSingleton<IRelogio, RelogioSistema>();
+        s.AddSingleton<MesNavegavel>();
+
+        s.AddSingleton<IContentDialogService, ContentDialogService>();
+        s.AddSingleton<IDialogos, Dialogos>();
+        s.AddSingleton<INavigationViewPageProvider, PageProviderDI>();
+
+        s.AddSingleton<MainWindow>();
+        s.AddSingleton<InicioPage>();
+        s.AddSingleton<InicioViewModel>();
+        s.AddSingleton<LancamentosPage>();
+        s.AddSingleton<LancamentosViewModel>();
+        s.AddSingleton<CategoriasPage>();
+        s.AddSingleton<CategoriasViewModel>();
+        s.AddSingleton<ConfiguracoesPage>();
+        s.AddSingleton<ConfiguracoesViewModel>();
+    }
+
+    private async void AoFalharSemTratamento(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        e.Handled = true;
+        var msg = e.Exception is RegraNegocioException
+            ? e.Exception.Message
+            : $"Ocorreu um erro inesperado: {e.Exception.Message}";
+        try
+        {
+            await _host!.Services.GetRequiredService<IDialogos>().MostrarErroAsync(msg);
+        }
+        catch
+        {
+            MessageBox.Show(msg, "Finanças", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    protected override async void OnExit(ExitEventArgs e)
+    {
+        if (_host is not null)
+        {
+            await _host.StopAsync();
+            _host.Dispose();
+        }
+        base.OnExit(e);
+    }
+}
