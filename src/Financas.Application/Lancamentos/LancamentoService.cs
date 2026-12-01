@@ -9,10 +9,8 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 {
     public async Task<int> CriarAsync(NovoLancamento n)
     {
-        var valor = Math.Round(n.Valor, 2, MidpointRounding.AwayFromZero);
-        var descricao = n.Descricao?.Trim() ?? "";
-        if (descricao.Length == 0) throw new RegraNegocioException("Informe a descrição.");
-        if (valor <= 0) throw new RegraNegocioException("O valor deve ser maior que zero.");
+        var descricao = ValidarDescricao(n.Descricao);
+        var valor = ValidarValor(n.Valor);
         if (n.Repeticao == TipoRepeticao.FixoMensal && n.DataFim is { } fim && fim < n.DataVencimento)
             throw new RegraNegocioException("A data final deve ser igual ou posterior ao vencimento.");
         if (n.Repeticao == TipoRepeticao.Parcelado)
@@ -24,11 +22,9 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         }
 
         await using var uow = await fabrica.CriarAsync();
-        var categoria = await uow.Categorias.ObterAsync(n.CategoriaId);
-        if (categoria is null || !categoria.Ativa || categoria.Tipo != n.Tipo)
-            throw new RegraNegocioException("Categoria inválida para este tipo de lançamento.");
+        await ValidarCategoriaAsync(uow, n.CategoriaId, n.Tipo);
 
-        var observacao = string.IsNullOrWhiteSpace(n.Observacao) ? null : n.Observacao.Trim();
+        var observacao = NormalizarObservacao(n.Observacao);
         var itens = new List<Lancamento>();
 
         await uow.ExecutarEmTransacaoAsync(async () =>
@@ -85,6 +81,36 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         });
 
         return itens.OrderBy(i => i.DataVencimento).First().Id;
+    }
+
+    internal static string ValidarDescricao(string? descricao)
+    {
+        var d = descricao?.Trim() ?? "";
+        if (d.Length == 0) throw new RegraNegocioException("Informe a descrição.");
+        return d;
+    }
+
+    /// <summary>Arredonda para 2 casas e exige valor maior que zero.</summary>
+    internal static decimal ValidarValor(decimal valor)
+    {
+        var v = Math.Round(valor, 2, MidpointRounding.AwayFromZero);
+        if (v <= 0) throw new RegraNegocioException("O valor deve ser maior que zero.");
+        return v;
+    }
+
+    internal static string? NormalizarObservacao(string? observacao)
+        => string.IsNullOrWhiteSpace(observacao) ? null : observacao.Trim();
+
+    /// <summary>
+    /// A categoria deve existir, ser do mesmo tipo e estar ativa. Uma categoria inativa só é aceita
+    /// quando é a <paramref name="categoriaAtualId"/> (o item já a usava antes da edição).
+    /// </summary>
+    internal static async Task ValidarCategoriaAsync(
+        IUnitOfWork uow, int categoriaId, TipoLancamento tipo, int? categoriaAtualId = null)
+    {
+        var categoria = await uow.Categorias.ObterAsync(categoriaId);
+        if (categoria is null || categoria.Tipo != tipo || (!categoria.Ativa && categoriaId != categoriaAtualId))
+            throw new RegraNegocioException("Categoria inválida para este tipo de lançamento.");
     }
 
     public async Task DarBaixaAsync(int id, DateOnly data, decimal valorPago)
