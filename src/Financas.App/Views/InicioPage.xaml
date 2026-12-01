@@ -10,6 +10,7 @@
         <conv:MoedaConverter x:Key="Moeda" />
         <conv:CorValorConverter x:Key="CorValor" />
         <conv:LarguraGraficoConverter x:Key="LarguraGrafico" />
+        <DataTemplate x:Key="ModeloVazio" />
         <DataTemplate x:Key="ModeloRosca">
             <lvc:PieChart Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
                           LegendTextPaint="{Binding PincelTexto}" />
@@ -129,6 +130,7 @@
                                         <ContentControl Content="{Binding}">
                                             <ContentControl.Style>
                                                 <Style TargetType="ContentControl" BasedOn="{StaticResource {x:Type ContentControl}}">
+                                                    <Setter Property="ContentTemplate" Value="{StaticResource ModeloVazio}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding MostrarRosca}" Value="True">
                                                             <Setter Property="ContentTemplate" Value="{StaticResource ModeloRosca}" />
