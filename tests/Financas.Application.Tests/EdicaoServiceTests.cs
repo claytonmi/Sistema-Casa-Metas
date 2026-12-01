@@ -214,13 +214,20 @@ public class EdicaoServiceTests : IAsyncLifetime
     {
         var recId = await CenarioBaseAsync();
         var abr = await DoMesAsync(recId, 2027, 4);
+        var nov = await DoMesAsync(recId, 2027, 11);
 
         await _svc.ExcluirAsync(abr.Id, EscopoAlteracao.SoEste);
-        await new RecorrenciaService(_banco.Fabrica, new RelogioFalso(Hoje)).CompletarJanelaAsync();
+        await _svc.ExcluirAsync(nov.Id, EscopoAlteracao.SoEste);
+        var relogio = new RelogioFalso(D(2027, 1, 15)); // janela passa a ir até dez/2027
+        var criadas = await new RecorrenciaService(_banco.Fabrica, relogio).CompletarJanelaAsync();
 
+        Assert.Equal(1, criadas);
         Assert.Null(await LancAsync(abr.Id));
+        Assert.Null(await LancAsync(nov.Id));
         var itens = await ItensAsync(recId);
         Assert.DoesNotContain(itens, i => i.DataVencimento == D(2027, 4, 10));
+        Assert.DoesNotContain(itens, i => i.DataVencimento == D(2027, 11, 10));
+        Assert.Contains(itens, i => i.DataVencimento == D(2027, 12, 10));
         Assert.Null((await RecAsync(recId)).DataFim);
     }
 
