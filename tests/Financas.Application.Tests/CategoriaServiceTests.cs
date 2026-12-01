@@ -30,6 +30,22 @@ public class CategoriaServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Excluir_CategoriaUsadaSoPorRecorrencia_Falha()
+    {
+        var cat = (await _svc.TodasAsync()).First(c => c.Tipo == TipoLancamento.Despesa);
+        await _lanc.CriarAsync(new NovoLancamento(TipoLancamento.Despesa, "Aluguel", 10m, cat.Id, new(2026, 12, 15), TipoRepeticao.FixoMensal));
+        int lancId;
+        await using (var uow = await _banco.Fabrica.CriarAsync())
+            lancId = (await uow.Lancamentos.DoPeriodoAsync(new(2026, 12, 1), new(2026, 12, 31))).First().Id;
+        await new EdicaoService(_banco.Fabrica).ExcluirAsync(lancId, EscopoAlteracao.Todos);
+        await using (var uow = await _banco.Fabrica.CriarAsync())
+            Assert.False(await uow.Lancamentos.ExisteComCategoriaAsync(cat.Id));
+
+        var ex = await Assert.ThrowsAsync<RegraNegocioException>(() => _svc.ExcluirAsync(cat.Id));
+        Assert.Equal("Categoria em uso. Desative-a em vez de excluir.", ex.Message);
+    }
+
+    [Fact]
     public async Task Excluir_CategoriaSemUso_Remove()
     {
         var id = await _svc.CriarAsync("Pets", TipoLancamento.Despesa, "#112233");

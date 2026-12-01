@@ -40,6 +40,7 @@ public interface IRecorrenciaRepository
     Task<Recorrencia?> ObterAsync(int id);
     /// <summary>FixoMensal com DataFim nula ou maior ou igual a data.</summary>
     Task<List<Recorrencia>> AtivasEmAsync(DateOnly data);
+    Task<bool> ExisteComCategoriaAsync(int categoriaId);
     void Adicionar(Recorrencia r);
 }
 

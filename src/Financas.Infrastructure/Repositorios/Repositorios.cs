@@ -44,6 +44,8 @@ internal class RecorrenciaRepository(FinancasDbContext db) : IRecorrenciaReposit
             .Where(r => r.Tipo == TipoRecorrencia.FixoMensal && (r.DataFim == null || r.DataFim >= data))
             .ToListAsync();
 
+    public Task<bool> ExisteComCategoriaAsync(int categoriaId) => db.Recorrencias.AnyAsync(r => r.CategoriaId == categoriaId);
+
     public void Adicionar(Recorrencia r) => db.Recorrencias.Add(r);
 }
 

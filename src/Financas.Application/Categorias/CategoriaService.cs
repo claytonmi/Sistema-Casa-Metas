@@ -60,7 +60,7 @@ public partial class CategoriaService(IUnitOfWorkFactory fabrica)
     {
         await using var uow = await fabrica.CriarAsync();
         var c = await uow.Categorias.ObterAsync(id) ?? throw new RegraNegocioException("Categoria não encontrada.");
-        if (await uow.Lancamentos.ExisteComCategoriaAsync(id))
+        if (await uow.Lancamentos.ExisteComCategoriaAsync(id) || await uow.Recorrencias.ExisteComCategoriaAsync(id))
             throw new RegraNegocioException("Categoria em uso. Desative-a em vez de excluir.");
         uow.Categorias.Remover(c);
         await uow.SalvarAsync();
