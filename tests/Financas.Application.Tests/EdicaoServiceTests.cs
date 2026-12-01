@@ -1,4 +1,5 @@
 using Financas.Application.Lancamentos;
+using Financas.Application.Recorrencias;
 using Financas.Application.Tests.Infra;
 using Financas.Domain;
 using Financas.Domain.Entidades;
@@ -208,14 +209,14 @@ public class EdicaoServiceTests : IAsyncLifetime
         Assert.Equal(novas[^1].DataVencimento, nova.DataFim);
     }
 
-    [Fact(Skip = "Task 6")]
+    [Fact]
     public async Task ExcluirSoEste_NaoVoltaAoCompletarJanela()
     {
         var recId = await CenarioBaseAsync();
         var abr = await DoMesAsync(recId, 2027, 4);
 
         await _svc.ExcluirAsync(abr.Id, EscopoAlteracao.SoEste);
-        // Task 6: chamar RecorrenciaService.CompletarJanelaAsync aqui, antes das verificações.
+        await new RecorrenciaService(_banco.Fabrica, new RelogioFalso(Hoje)).CompletarJanelaAsync();
 
         Assert.Null(await LancAsync(abr.Id));
         var itens = await ItensAsync(recId);
