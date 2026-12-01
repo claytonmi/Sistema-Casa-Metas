@@ -1,6 +1,165 @@
 <Page x:Class="Financas.App.Views.InicioPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
+      xmlns:conv="clr-namespace:Financas.App.Infra.Conversores"
       Title="Início">
-    <TextBlock Text="Início" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+        <conv:MoedaConverter x:Key="Moeda" />
+        <conv:CorValorConverter x:Key="CorValor" />
+        <conv:LarguraGraficoConverter x:Key="LarguraGrafico" />
+        <SolidColorBrush x:Key="CorRecebido" Color="#2E9E5B" />
+        <SolidColorBrush x:Key="CorGasto" Color="#D13438" />
+        <Style x:Key="ValorGrande" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="TituloCard" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Opacity" Value="0.8" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style x:Key="Secundario" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,16,24,24">
+
+            <!-- Cabeçalho -->
+            <Grid Margin="0,0,0,12">
+                <StackPanel Orientation="Horizontal">
+                    <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding Mes.Anterior}" ToolTip="Mês anterior" />
+                    <TextBlock Text="{Binding Mes.Titulo}" FontSize="22" FontWeight="SemiBold" Width="220"
+                               TextAlignment="Center" VerticalAlignment="Center" />
+                    <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding Mes.Proximo}" ToolTip="Próximo mês" />
+                </StackPanel>
+                <ui:Button HorizontalAlignment="Right" Icon="{ui:SymbolIcon Options24}"
+                           Content="Personalizar painel" Command="{Binding PersonalizarCommand}" />
+            </Grid>
+
+            <!-- Alertas -->
+            <ui:InfoBar Severity="Error" Title="Vencidas" Message="{Binding TextoVencidas}" IsOpen="True" IsClosable="False"
+                        Margin="0,0,0,8" Visibility="{Binding TemVencidas, Converter={StaticResource BoolVis}}">
+                <ui:Button Content="Ver lançamentos" Command="{Binding VerVencidasCommand}" />
+            </ui:InfoBar>
+            <ui:InfoBar Severity="Warning" Title="A vencer" Message="{Binding TextoAVencer}" IsOpen="True" IsClosable="False"
+                        Margin="0,0,0,8" Visibility="{Binding TemAVencer, Converter={StaticResource BoolVis}}">
+                <ui:Button Content="Ver lançamentos" Command="{Binding VerAVencerCommand}" />
+            </ui:InfoBar>
+            <!-- Cards -->
+            <Grid Margin="0,4,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ui:CardControl Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel>
+                        <TextBlock Text="Recebimentos" Style="{StaticResource TituloCard}" />
+                        <TextBlock Text="{Binding RecebimentosRealizado, Converter={StaticResource Moeda}}"
+                                   Style="{StaticResource ValorGrande}" Foreground="{StaticResource CorRecebido}" />
+                        <TextBlock Style="{StaticResource Secundario}"
+                                   Text="{Binding RecebimentosPrevisto, Converter={StaticResource Moeda}, StringFormat='Previsto: {0}'}" />
+                    </StackPanel>
+                </ui:CardControl>
+
+                <ui:CardControl Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel>
+                        <TextBlock Text="Despesas" Style="{StaticResource TituloCard}" />
+                        <TextBlock Text="{Binding DespesasRealizado, Converter={StaticResource Moeda}}"
+                                   Style="{StaticResource ValorGrande}" Foreground="{StaticResource CorGasto}" />
+                        <TextBlock Style="{StaticResource Secundario}"
+                                   Text="{Binding DespesasPrevisto, Converter={StaticResource Moeda}, StringFormat='Previsto: {0}'}" />
+                    </StackPanel>
+                </ui:CardControl>
+
+                <ui:CardControl Grid.Column="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel>
+                        <TextBlock Text="Saldo do mês" Style="{StaticResource TituloCard}" />
+                        <TextBlock Text="{Binding SaldoRealizado, Converter={StaticResource Moeda}}"
+                                   Style="{StaticResource ValorGrande}"
+                                   Foreground="{Binding SaldoRealizado, Converter={StaticResource CorValor}}" />
+                        <TextBlock Style="{StaticResource Secundario}"
+                                   Text="{Binding SaldoPrevisto, Converter={StaticResource Moeda}, StringFormat='Previsto: {0}'}" />
+                    </StackPanel>
+                </ui:CardControl>
+            </Grid>
+
+            <!-- Gráficos: WrapPanel; Inteiro ocupa a linha, Metade ocupa metade -->
+            <ItemsControl x:Name="GradeGraficos" ItemsSource="{Binding Graficos}" Margin="0,0,0,8">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Padding="6">
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource LarguraGrafico}">
+                                    <Binding Path="ActualWidth" ElementName="GradeGraficos" />
+                                    <Binding Path="Tamanho" />
+                                </MultiBinding>
+                            </Border.Width>
+                            <Border Padding="16" CornerRadius="8"
+                                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Titulo}" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                    <Grid Height="280">
+                                        <TextBlock Text="Nenhum lançamento neste mês" Opacity="0.7"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Visibility="{Binding Vazio, Converter={StaticResource BoolVis}}" />
+                                        <lvc:PieChart Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
+                                                      LegendTextPaint="{Binding PincelTexto}"
+                                                      Visibility="{Binding MostrarRosca, Converter={StaticResource BoolVis}}" />
+                                        <lvc:CartesianChart Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
+                                                            LegendPosition="{Binding PosicaoLegenda}"
+                                                            LegendTextPaint="{Binding PincelTexto}"
+                                                            Visibility="{Binding MostrarCartesiano, Converter={StaticResource BoolVis}}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Últimos lançamentos -->
+            <TextBlock Text="Últimos lançamentos" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,8" />
+            <Border Padding="16" CornerRadius="8"
+                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Nenhum lançamento neste mês" Opacity="0.7"
+                               Visibility="{Binding SemUltimos, Converter={StaticResource BoolVis}}" />
+                    <ItemsControl ItemsSource="{Binding Ultimos}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding VencimentoTexto}" Opacity="0.7" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Descricao}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding ValorAssinado, Converter={StaticResource Moeda}}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{Binding ValorAssinado, Converter={StaticResource CorValor}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
 </Page>

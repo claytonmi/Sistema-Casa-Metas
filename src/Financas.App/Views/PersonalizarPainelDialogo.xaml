@@ -1,0 +1,41 @@
+<UserControl x:Class="Financas.App.Views.PersonalizarPainelDialogo"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Width="560">
+    <StackPanel>
+        <TextBlock Text="Marque os gráficos que quer ver, escolha o tamanho e ajuste a ordem com as setas."
+                   TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,12" />
+
+        <ItemsControl x:Name="Lista" ItemsSource="{Binding Itens}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="110" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Grid.Column="0" Content="{Binding Titulo}" IsChecked="{Binding Visivel}" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding DataContext.Tamanhos, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                  SelectedValuePath="Valor" DisplayMemberPath="Texto"
+                                  SelectedValue="{Binding Tamanho}" Margin="0,0,8,0" />
+                        <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon ArrowUp24}" ToolTip="Subir" Margin="0,0,4,0"
+                                   Command="{Binding DataContext.SubirCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                        <ui:Button Grid.Column="3" Icon="{ui:SymbolIcon ArrowDown24}" ToolTip="Descer"
+                                   Command="{Binding DataContext.DescerCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid Margin="0,16,0,0">
+            <ui:Button Content="Restaurar padrão" HorizontalAlignment="Left" Command="{Binding RestaurarPadraoCommand}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button Content="Cancelar" Command="{Binding CancelarCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="Salvar" Appearance="Primary" Command="{Binding SalvarCommand}" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

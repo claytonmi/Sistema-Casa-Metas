@@ -15,4 +15,6 @@ public interface IDialogos
     Task<bool> MostrarBaixaAsync(DarBaixaViewModel baixa);
     /// <summary>Pede uma data; null se cancelado.</summary>
     Task<DateOnly?> PerguntarDataAsync(string titulo, string msg, DateOnly padrao);
+    /// <summary>Abre o diálogo de personalização do painel; true se houve alteração gravada.</summary>
+    Task<bool> MostrarPersonalizarPainelAsync(PersonalizarPainelViewModel painel);
 }

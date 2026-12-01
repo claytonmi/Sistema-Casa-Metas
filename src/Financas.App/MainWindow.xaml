@@ -41,6 +41,6 @@
             </ui:NavigationView.FooterMenuItems>
         </ui:NavigationView>
 
-        <ContentPresenter x:Name="HostDialogos" Grid.Row="0" Grid.RowSpan="2" />
+        <ui:ContentDialogHost x:Name="HostDialogos" Grid.Row="0" Grid.RowSpan="2" />
     </Grid>
 </ui:FluentWindow>

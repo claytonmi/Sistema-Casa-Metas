@@ -72,6 +72,10 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
         MostrarModalAsync(baixa.Titulo, new DarBaixaDialogo { DataContext = baixa },
             h => baixa.Concluido += h);
 
+    public Task<bool> MostrarPersonalizarPainelAsync(PersonalizarPainelViewModel painel) =>
+        MostrarModalAsync(painel.Titulo, new PersonalizarPainelDialogo { DataContext = painel },
+            h => painel.Concluido += h);
+
     public async Task<DateOnly?> PerguntarDataAsync(string titulo, string msg, DateOnly padrao)
     {
         var seletor = new DatePicker { SelectedDate = padrao.ToDateTime(TimeOnly.MinValue), Margin = new Thickness(0, 12, 0, 0) };
