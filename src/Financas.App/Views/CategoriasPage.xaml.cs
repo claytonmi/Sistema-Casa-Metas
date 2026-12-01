@@ -9,5 +9,7 @@ public partial class CategoriasPage : Page
     {
         DataContext = viewModel;
         InitializeComponent();
+        // Recarrega a cada vez que a página é exibida.
+        Loaded += async (_, _) => await viewModel.CarregarAsync();
     }
 }

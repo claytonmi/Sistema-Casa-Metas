@@ -9,5 +9,6 @@ public partial class ConfiguracoesPage : Page
     {
         DataContext = viewModel;
         InitializeComponent();
+        Loaded += async (_, _) => await viewModel.CarregarAsync();
     }
 }

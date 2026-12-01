@@ -17,4 +17,8 @@ public interface IDialogos
     Task<DateOnly?> PerguntarDataAsync(string titulo, string msg, DateOnly padrao);
     /// <summary>Abre o diálogo de personalização do painel; true se houve alteração gravada.</summary>
     Task<bool> MostrarPersonalizarPainelAsync(PersonalizarPainelViewModel painel);
+    /// <summary>Abre o formulário de categoria; true se foi salvo.</summary>
+    Task<bool> MostrarCategoriaAsync(CategoriaFormularioViewModel formulario);
+    /// <summary>Pergunta onde salvar um arquivo; null se cancelado.</summary>
+    string? EscolherArquivoParaSalvar(string titulo, string nomeSugerido, string filtro);
 }

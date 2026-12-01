@@ -73,7 +73,7 @@ public partial class App : System.Windows.Application
 
             // 5. Tema
             var tema = await _host.Services.GetRequiredService<ConfiguracaoService>().ObterTemaAsync();
-            AplicarTema(tema);
+            _host.Services.GetRequiredService<ITemaAplicador>().Aplicar(tema);
 
             // Cria já a tela Lançamentos para que ela receba FiltrarLancamentosMensagem antes da primeira navegação.
             _host.Services.GetRequiredService<LancamentosViewModel>();
@@ -90,17 +90,6 @@ public partial class App : System.Windows.Application
         }
     }
 
-    public static void AplicarTema(TemaApp tema)
-    {
-        var aplicado = tema switch
-        {
-            TemaApp.Claro => ApplicationTheme.Light,
-            TemaApp.Escuro => ApplicationTheme.Dark,
-            _ => ApplicationThemeManager.GetSystemTheme() == SystemTheme.Dark ? ApplicationTheme.Dark : ApplicationTheme.Light,
-        };
-        ApplicationThemeManager.Apply(aplicado, WindowBackdropType.Mica, true);
-    }
-
     private static void ConfigurarServicos(IServiceCollection s, string caminho)
     {
         s.AddSingleton(new CaminhoBanco(caminho));
@@ -112,6 +101,7 @@ public partial class App : System.Windows.Application
 
         s.AddSingleton<IContentDialogService, ContentDialogService>();
         s.AddSingleton<IDialogos, Dialogos>();
+        s.AddSingleton<ITemaAplicador, TemaAplicador>();
         s.AddSingleton<INavigationViewPageProvider, PageProviderDI>();
 
         s.AddSingleton<MainWindow>();
@@ -130,6 +120,8 @@ public partial class App : System.Windows.Application
         s.AddSingleton<Func<DarBaixaViewModel>>(sp => () => sp.GetRequiredService<DarBaixaViewModel>());
         s.AddSingleton<CategoriasPage>();
         s.AddSingleton<CategoriasViewModel>();
+        s.AddTransient<CategoriaFormularioViewModel>();
+        s.AddSingleton<Func<CategoriaFormularioViewModel>>(sp => () => sp.GetRequiredService<CategoriaFormularioViewModel>());
         s.AddSingleton<ConfiguracoesPage>();
         s.AddSingleton<ConfiguracoesViewModel>();
     }

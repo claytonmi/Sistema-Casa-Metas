@@ -76,6 +76,19 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
         MostrarModalAsync(painel.Titulo, new PersonalizarPainelDialogo { DataContext = painel },
             h => painel.Concluido += h);
 
+    public Task<bool> MostrarCategoriaAsync(CategoriaFormularioViewModel formulario) =>
+        MostrarModalAsync(formulario.Titulo, new CategoriaFormulario { DataContext = formulario },
+            h => formulario.Concluido += h);
+
+    public string? EscolherArquivoParaSalvar(string titulo, string nomeSugerido, string filtro)
+    {
+        var dialogo = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = titulo, FileName = nomeSugerido, Filter = filtro, OverwritePrompt = true,
+        };
+        return dialogo.ShowDialog() == true ? dialogo.FileName : null;
+    }
+
     public async Task<DateOnly?> PerguntarDataAsync(string titulo, string msg, DateOnly padrao)
     {
         var seletor = new DatePicker { SelectedDate = padrao.ToDateTime(TimeOnly.MinValue), Margin = new Thickness(0, 12, 0, 0) };

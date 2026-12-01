@@ -1,7 +1,97 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Financas.App.Infra;
+using Financas.Application.Configuracoes;
 
 namespace Financas.App.ViewModels;
 
 public partial class ConfiguracoesViewModel : ObservableObject
 {
+    private readonly ConfiguracaoService _configuracao;
+    private readonly ITemaAplicador _temaAplicador;
+    private readonly IDialogos _dialogos;
+    private bool _carregando;
+
+    public ConfiguracoesViewModel(
+        ConfiguracaoService configuracao, ITemaAplicador temaAplicador, IDialogos dialogos, CaminhoBanco caminho)
+    {
+        _configuracao = configuracao;
+        _temaAplicador = temaAplicador;
+        _dialogos = dialogos;
+        CaminhoBanco = caminho.Valor;
+        Versao = LerVersao();
+    }
+
+    public IReadOnlyList<Opcao<TemaApp>> Temas { get; } =
+    [
+        new(TemaApp.Sistema, "Sistema"),
+        new(TemaApp.Claro, "Claro"),
+        new(TemaApp.Escuro, "Escuro"),
+    ];
+
+    public string CaminhoBanco { get; }
+    public string Versao { get; }
+
+    [ObservableProperty] private TemaApp _tema = TemaApp.Sistema;
+
+    public async Task CarregarAsync()
+    {
+        _carregando = true;
+        try { Tema = await _configuracao.ObterTemaAsync(); }
+        finally { _carregando = false; }
+    }
+
+    /// <summary>Aplica na hora e persiste em seguida.</summary>
+    partial void OnTemaChanged(TemaApp value)
+    {
+        if (_carregando) return;
+        _temaAplicador.Aplicar(value);
+        _ = PersistirTemaAsync(value);
+    }
+
+    private async Task PersistirTemaAsync(TemaApp tema)
+    {
+        try { await _configuracao.DefinirTemaAsync(tema); }
+        catch (Exception ex) { await _dialogos.MostrarErroAsync($"Não foi possível salvar o tema: {ex.Message}"); }
+    }
+
+    [RelayCommand]
+    private void AbrirPasta()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{CaminhoBanco}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _ = _dialogos.MostrarErroAsync($"Não foi possível abrir a pasta: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private async Task FazerBackupAsync()
+    {
+        var destino = _dialogos.EscolherArquivoParaSalvar(
+            "Fazer backup", $"financas-backup-{DateTime.Today:yyyyMMdd}.db", "Banco SQLite (*.db)|*.db");
+        if (destino is null) return;
+        try
+        {
+            await Task.Run(() => File.Copy(CaminhoBanco, destino, overwrite: true));
+        }
+        catch (Exception ex)
+        {
+            await _dialogos.MostrarErroAsync($"Não foi possível fazer o backup: {ex.Message}");
+        }
+    }
+
+    private static string LerVersao()
+    {
+        var info = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (string.IsNullOrWhiteSpace(info)) return "1.0.0";
+        var i = info.IndexOf('+');
+        return i > 0 ? info[..i] : info;
+    }
 }
