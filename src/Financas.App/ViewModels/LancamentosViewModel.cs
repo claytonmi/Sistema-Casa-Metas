@@ -1,7 +1,251 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Financas.App.Infra;
+using Financas.App.Mensagens;
+using Financas.Application;
+using Financas.Application.Categorias;
+using Financas.Application.Lancamentos;
+using Financas.Domain;
 
 namespace Financas.App.ViewModels;
 
+public enum TipoFiltro { Todos, Recebimentos, Despesas }
+
 public partial class LancamentosViewModel : ObservableObject
 {
+    private readonly LancamentoService _lancamentos;
+    private readonly EdicaoService _edicao;
+    private readonly CategoriaService _categorias;
+    private readonly IRelogio _relogio;
+    private readonly IDialogos _dialogos;
+    private readonly Func<LancamentoFormularioViewModel> _novoFormulario;
+    private readonly Func<DarBaixaViewModel> _novaBaixa;
+
+    private List<LancamentoItem> _todos = [];
+    private int _versaoCarga;
+
+    public LancamentosViewModel(
+        LancamentoService lancamentos, EdicaoService edicao, CategoriaService categorias,
+        MesNavegavel mes, IRelogio relogio, IDialogos dialogos,
+        Func<LancamentoFormularioViewModel> novoFormulario, Func<DarBaixaViewModel> novaBaixa)
+    {
+        _lancamentos = lancamentos;
+        _edicao = edicao;
+        _categorias = categorias;
+        Mes = mes;
+        _relogio = relogio;
+        _dialogos = dialogos;
+        _novoFormulario = novoFormulario;
+        _novaBaixa = novaBaixa;
+
+        Mes.PropertyChanged += AoMudarMes;
+        WeakReferenceMessenger.Default.Register<LancamentosViewModel, FiltrarLancamentosMensagem>(
+            this, static (r, m) => r.AplicarFiltro(m.Filtro));
+    }
+
+    public MesNavegavel Mes { get; }
+    public ObservableCollection<LancamentoItem> Itens { get; } = [];
+
+    public IReadOnlyList<Opcao<TipoFiltro>> Tipos { get; } =
+    [
+        new(TipoFiltro.Todos, "Todos os tipos"),
+        new(TipoFiltro.Recebimentos, "Recebimentos"),
+        new(TipoFiltro.Despesas, "Despesas"),
+    ];
+
+    public IReadOnlyList<Opcao<StatusFiltro>> Situacoes { get; } =
+    [
+        new(StatusFiltro.Todos, "Todas as situações"),
+        new(StatusFiltro.Pendentes, "Pendentes"),
+        new(StatusFiltro.Pagos, "Pagos / recebidos"),
+        new(StatusFiltro.Vencidos, "Vencidos"),
+    ];
+
+    /// <summary>Categorias do filtro; Valor 0 = todas.</summary>
+    [ObservableProperty] private IReadOnlyList<Opcao<int>> _categoriasFiltro = [new(0, "Todas as categorias")];
+
+    [ObservableProperty] private TipoFiltro _tipoFiltro = TipoFiltro.Todos;
+    [ObservableProperty] private StatusFiltro _statusFiltro = StatusFiltro.Todos;
+    [ObservableProperty] private int _categoriaFiltro;
+    [ObservableProperty] private string _busca = "";
+
+    [ObservableProperty] private int _quantidade;
+    [ObservableProperty] private decimal _totalRecebimentos;
+    [ObservableProperty] private decimal _totalDespesas;
+    [ObservableProperty] private decimal _saldo;
+
+    partial void OnTipoFiltroChanged(TipoFiltro value) => Reaplicar();
+    partial void OnStatusFiltroChanged(StatusFiltro value) => Reaplicar();
+    partial void OnCategoriaFiltroChanged(int value) => Reaplicar();
+    partial void OnBuscaChanged(string value) => Reaplicar();
+
+    /// <summary>Usado pelo clique nos alertas do Início: mostra só a situação pedida, limpando os demais filtros.</summary>
+    public void AplicarFiltro(StatusFiltro filtro)
+    {
+        TipoFiltro = TipoFiltro.Todos;
+        CategoriaFiltro = 0;
+        Busca = "";
+        StatusFiltro = filtro;
+    }
+
+    [RelayCommand]
+    private void LimparFiltros() => AplicarFiltro(StatusFiltro.Todos);
+
+    private async void AoMudarMes(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MesNavegavel.Ano) or nameof(MesNavegavel.Mes))
+            await CarregarAsync();
+    }
+
+    /// <summary>Recarrega o mês selecionado preservando os filtros. Cargas antigas que terminam depois são descartadas.</summary>
+    public async Task CarregarAsync()
+    {
+        var versao = ++_versaoCarga;
+        var lista = await _lancamentos.DoMesAsync(Mes.Ano, Mes.Mes);
+        var categorias = await _categorias.TodasAsync();
+        if (versao != _versaoCarga) return;
+
+        var hoje = _relogio.Hoje;
+        _todos = lista.Select(l => new LancamentoItem(l, hoje)).ToList();
+
+        var opcoes = new List<Opcao<int>> { new(0, "Todas as categorias") };
+        opcoes.AddRange(categorias
+            .OrderBy(c => c.Nome, StringComparer.CurrentCultureIgnoreCase)
+            .Select(c => new Opcao<int>(c.Id, c.Nome)));
+        if (!opcoes.SequenceEqual(CategoriasFiltro))
+        {
+            var selecionada = opcoes.Any(o => o.Valor == CategoriaFiltro) ? CategoriaFiltro : 0;
+            CategoriasFiltro = opcoes;
+            CategoriaFiltro = selecionada;
+            OnPropertyChanged(nameof(CategoriaFiltro));
+        }
+
+        Reaplicar();
+    }
+
+    private void Reaplicar()
+    {
+        var hoje = _relogio.Hoje;
+        var filtrados = _todos.Where(i => Atende(i, hoje)).ToList();
+
+        Itens.Clear();
+        foreach (var i in filtrados) Itens.Add(i);
+
+        Quantidade = filtrados.Count;
+        TotalRecebimentos = filtrados.Where(i => i.Tipo == TipoLancamento.Recebimento).Sum(i => i.Valor);
+        TotalDespesas = filtrados.Where(i => i.Tipo == TipoLancamento.Despesa).Sum(i => i.Valor);
+        Saldo = TotalRecebimentos - TotalDespesas;
+    }
+
+    private bool Atende(LancamentoItem i, DateOnly hoje)
+    {
+        if (TipoFiltro == TipoFiltro.Recebimentos && i.Tipo != TipoLancamento.Recebimento) return false;
+        if (TipoFiltro == TipoFiltro.Despesas && i.Tipo != TipoLancamento.Despesa) return false;
+        if (CategoriaFiltro != 0 && i.Entidade.CategoriaId != CategoriaFiltro) return false;
+
+        var ok = StatusFiltro switch
+        {
+            StatusFiltro.Pendentes => !i.Pago,
+            StatusFiltro.Pagos => i.Pago,
+            StatusFiltro.Vencidos => !i.Pago && i.Vencimento < hoje,
+            _ => true,
+        };
+        if (!ok) return false;
+
+        var termo = Busca.Trim();
+        return termo.Length == 0 ||
+               CultureInfo.CurrentCulture.CompareInfo.IndexOf(
+                   i.Descricao, termo, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+    }
+
+    // ---- Ações ----
+
+    [RelayCommand]
+    private Task NovoAsync() => ExecutarAsync(async () =>
+    {
+        var form = _novoFormulario();
+        await form.PrepararNovoAsync();
+        if (await _dialogos.MostrarFormularioAsync(form)) await CarregarAsync();
+    });
+
+    [RelayCommand]
+    private Task EditarAsync(LancamentoItem item) => ExecutarAsync(async () =>
+    {
+        var escopo = await EscopoAsync(item);
+        if (escopo is null) return;
+
+        var form = _novoFormulario();
+        await form.PrepararEdicaoAsync(item.Entidade, escopo.Value);
+        if (await _dialogos.MostrarFormularioAsync(form)) await CarregarAsync();
+    });
+
+    [RelayCommand]
+    private Task ExcluirAsync(LancamentoItem item) => ExecutarAsync(async () =>
+    {
+        EscopoAlteracao escopo;
+        if (item.TemRecorrencia)
+        {
+            if (await _dialogos.PerguntarEscopoAsync() is not { } e) return;
+            escopo = e;
+        }
+        else
+        {
+            if (!await _dialogos.ConfirmarAsync("Excluir lançamento", $"Excluir \"{item.Descricao}\"?")) return;
+            escopo = EscopoAlteracao.SoEste;
+        }
+
+        await _edicao.ExcluirAsync(item.Id, escopo);
+        await CarregarAsync();
+    });
+
+    [RelayCommand]
+    private Task DarBaixaAsync(LancamentoItem item) => ExecutarAsync(async () =>
+    {
+        var baixa = _novaBaixa();
+        baixa.Preparar(item);
+        if (await _dialogos.MostrarBaixaAsync(baixa)) await CarregarAsync();
+    });
+
+    [RelayCommand]
+    private Task EstornarAsync(LancamentoItem item) => ExecutarAsync(async () =>
+    {
+        if (!await _dialogos.ConfirmarAsync("Estornar baixa", $"Voltar \"{item.Descricao}\" para pendente?")) return;
+        await _lancamentos.EstornarAsync(item.Id);
+        await CarregarAsync();
+    });
+
+    [RelayCommand]
+    private Task EncerrarRepeticaoAsync(LancamentoItem item) => ExecutarAsync(async () =>
+    {
+        if (item.RecorrenciaId is not { } recorrenciaId) return;
+        var data = await _dialogos.PerguntarDataAsync(
+            "Encerrar repetição",
+            "Encerrar a partir de qual data? Lançamentos pendentes desta data em diante serão removidos; os pagos são mantidos.",
+            item.Vencimento);
+        if (data is null) return;
+
+        await _edicao.EncerrarRepeticaoAsync(recorrenciaId, data.Value);
+        await CarregarAsync();
+    });
+
+    private async Task<EscopoAlteracao?> EscopoAsync(LancamentoItem item) =>
+        item.TemRecorrencia ? await _dialogos.PerguntarEscopoAsync() : EscopoAlteracao.SoEste;
+
+    /// <summary>Erros de regra de negócio viram diálogo; a lista é recarregada porque o estado pode ter mudado.</summary>
+    private async Task ExecutarAsync(Func<Task> acao)
+    {
+        try
+        {
+            await acao();
+        }
+        catch (RegraNegocioException ex)
+        {
+            await _dialogos.MostrarErroAsync(ex.Message);
+            await CarregarAsync();
+        }
+    }
 }

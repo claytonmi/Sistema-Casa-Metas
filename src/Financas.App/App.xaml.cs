@@ -74,6 +74,9 @@ public partial class App : System.Windows.Application
             var tema = await _host.Services.GetRequiredService<ConfiguracaoService>().ObterTemaAsync();
             AplicarTema(tema);
 
+            // Cria já a tela Lançamentos para que ela receba FiltrarLancamentosMensagem antes da primeira navegação.
+            _host.Services.GetRequiredService<LancamentosViewModel>();
+
             // 6. Janela principal
             var janela = _host.Services.GetRequiredService<MainWindow>();
             janela.Show();
@@ -115,6 +118,10 @@ public partial class App : System.Windows.Application
         s.AddSingleton<InicioViewModel>();
         s.AddSingleton<LancamentosPage>();
         s.AddSingleton<LancamentosViewModel>();
+        s.AddTransient<LancamentoFormularioViewModel>();
+        s.AddTransient<DarBaixaViewModel>();
+        s.AddSingleton<Func<LancamentoFormularioViewModel>>(sp => () => sp.GetRequiredService<LancamentoFormularioViewModel>());
+        s.AddSingleton<Func<DarBaixaViewModel>>(sp => () => sp.GetRequiredService<DarBaixaViewModel>());
         s.AddSingleton<CategoriasPage>();
         s.AddSingleton<CategoriasViewModel>();
         s.AddSingleton<ConfiguracoesPage>();

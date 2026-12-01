@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using Financas.App.ViewModels;
+using Financas.App.Views;
 using Financas.Domain;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
@@ -60,5 +62,43 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
 
         await servico.ShowAsync(dialogo, CancellationToken.None);
         return escolhido;
+    }
+
+    public Task<bool> MostrarFormularioAsync(LancamentoFormularioViewModel formulario) =>
+        MostrarModalAsync(formulario.Titulo, new LancamentoFormulario { DataContext = formulario },
+            h => formulario.Concluido += h);
+
+    public Task<bool> MostrarBaixaAsync(DarBaixaViewModel baixa) =>
+        MostrarModalAsync(baixa.Titulo, new DarBaixaDialogo { DataContext = baixa },
+            h => baixa.Concluido += h);
+
+    public async Task<DateOnly?> PerguntarDataAsync(string titulo, string msg, DateOnly padrao)
+    {
+        var seletor = new DatePicker { SelectedDate = padrao.ToDateTime(TimeOnly.MinValue), Margin = new Thickness(0, 12, 0, 0) };
+        var painel = new StackPanel { MinWidth = 320 };
+        painel.Children.Add(new System.Windows.Controls.TextBlock { Text = msg, TextWrapping = TextWrapping.Wrap });
+        painel.Children.Add(seletor);
+
+        var r = await servico.ShowSimpleDialogAsync(new SimpleContentDialogCreateOptions
+        {
+            Title = titulo,
+            Content = painel,
+            PrimaryButtonText = "Confirmar",
+            CloseButtonText = "Cancelar",
+        });
+        return r == ContentDialogResult.Primary && seletor.SelectedDate is { } d ? DateOnly.FromDateTime(d) : null;
+    }
+
+    /// <summary>
+    /// Exibe o conteúdo num ContentDialog sem botões próprios (o conteúdo traz Salvar/Cancelar).
+    /// O diálogo fecha quando o ViewModel dispara Concluido, e o resultado é o valor enviado.
+    /// </summary>
+    private async Task<bool> MostrarModalAsync(string titulo, UIElement conteudo, Action<EventHandler<bool>> assinar)
+    {
+        var salvo = false;
+        var dialogo = new ContentDialog(servico.GetDialogHostEx()) { Title = titulo, Content = conteudo };
+        assinar((_, ok) => { salvo = ok; dialogo.Hide(); });
+        await servico.ShowAsync(dialogo, CancellationToken.None);
+        return salvo;
     }
 }

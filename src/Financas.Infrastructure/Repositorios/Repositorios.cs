@@ -11,7 +11,7 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
         db.Lancamentos.Include(l => l.Categoria).FirstOrDefaultAsync(l => l.Id == id);
 
     public Task<List<Lancamento>> DoPeriodoAsync(DateOnly inicio, DateOnly fim) =>
-        db.Lancamentos.Include(l => l.Categoria)
+        db.Lancamentos.Include(l => l.Categoria).Include(l => l.Recorrencia)
             .Where(l => l.DataVencimento >= inicio && l.DataVencimento <= fim)
             .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
             .ToListAsync();

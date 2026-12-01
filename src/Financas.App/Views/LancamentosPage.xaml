@@ -1,6 +1,158 @@
 <Page x:Class="Financas.App.Views.LancamentosPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:conv="clr-namespace:Financas.App.Infra.Conversores"
       Title="Lançamentos">
-    <TextBlock Text="Lançamentos" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+        <conv:MoedaConverter x:Key="Moeda" />
+        <conv:CorValorConverter x:Key="CorValor" />
+        <Style x:Key="BotaoLinha" TargetType="ui:Button">
+            <Setter Property="Appearance" Value="Transparent" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+        </Style>
+    </Page.Resources>
+
+    <Grid Margin="24,16,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Cabeçalho: navegação de mês e novo lançamento -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal">
+                <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding Mes.AnteriorCommand}" ToolTip="Mês anterior" />
+                <TextBlock Text="{Binding Mes.Titulo}" FontSize="22" FontWeight="SemiBold" Width="220"
+                           TextAlignment="Center" VerticalAlignment="Center" />
+                <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding Mes.ProximoCommand}" ToolTip="Próximo mês" />
+            </StackPanel>
+            <ui:Button HorizontalAlignment="Right" Appearance="Primary" Icon="{ui:SymbolIcon Add24}"
+                       Content="Novo lançamento" Command="{Binding NovoCommand}" />
+        </Grid>
+
+        <!-- Filtros -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+            <ComboBox Width="160" Margin="0,0,8,0" ItemsSource="{Binding Tipos}"
+                      SelectedValuePath="Valor" DisplayMemberPath="Texto" SelectedValue="{Binding TipoFiltro}" />
+            <ComboBox Width="180" Margin="0,0,8,0" ItemsSource="{Binding Situacoes}"
+                      SelectedValuePath="Valor" DisplayMemberPath="Texto" SelectedValue="{Binding StatusFiltro}" />
+            <ComboBox Width="200" Margin="0,0,8,0" ItemsSource="{Binding CategoriasFiltro}"
+                      SelectedValuePath="Valor" DisplayMemberPath="Texto" SelectedValue="{Binding CategoriaFiltro}" />
+            <ui:TextBox Width="240" Margin="0,0,8,0" PlaceholderText="Buscar descrição"
+                        Text="{Binding Busca, UpdateSourceTrigger=PropertyChanged}" />
+            <ui:Button Content="Limpar filtros" Command="{Binding LimparFiltrosCommand}" />
+        </StackPanel>
+
+        <!-- Lista -->
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Itens}" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" CanUserSortColumns="False" CanUserReorderColumns="False"
+                  HeadersVisibility="Column" SelectionMode="Single" GridLinesVisibility="Horizontal"
+                  RowHeaderWidth="0" VerticalScrollBarVisibility="Auto">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Vencimento" Binding="{Binding VencimentoTexto}" Width="110" />
+
+                <DataGridTemplateColumn Header="Descrição" Width="*">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Descricao}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Parcela}" Margin="8,0,0,0" Opacity="0.7" VerticalAlignment="Center" />
+                                <ui:SymbolIcon Symbol="ArrowRepeatAll24" Margin="8,0,0,0" FontSize="14" Opacity="0.7"
+                                               ToolTip="Repete"
+                                               Visibility="{Binding TemRecorrencia, Converter={StaticResource BoolVis}}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Categoria" Width="170">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="10" Height="10" Fill="{Binding CategoriaCor}" Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding CategoriaNome}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Valor" Width="130">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Valor, Converter={StaticResource Moeda}}"
+                                       Foreground="{Binding ValorAssinado, Converter={StaticResource CorValor}}"
+                                       FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Situação" Width="150">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Situacao}" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Vencido}" Value="True">
+                                                <Setter Property="Foreground" Value="#D13438" />
+                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Ações" Width="190">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon CheckmarkCircle24}"
+                                           ToolTip="{Binding RotuloBaixa}" CommandParameter="{Binding}"
+                                           Command="{Binding DataContext.DarBaixaCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                           Visibility="{Binding PodeDarBaixa, Converter={StaticResource BoolVis}}" />
+                                <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon ArrowUndo24}"
+                                           ToolTip="Estornar baixa" CommandParameter="{Binding}"
+                                           Command="{Binding DataContext.EstornarCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                           Visibility="{Binding PodeEstornar, Converter={StaticResource BoolVis}}" />
+                                <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon Edit24}"
+                                           ToolTip="Editar" CommandParameter="{Binding}"
+                                           Command="{Binding DataContext.EditarCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                                <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon Delete24}"
+                                           ToolTip="Excluir" CommandParameter="{Binding}"
+                                           Command="{Binding DataContext.ExcluirCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                                <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon CalendarCancel24}"
+                                           ToolTip="Encerrar repetição..." CommandParameter="{Binding}"
+                                           Command="{Binding DataContext.EncerrarRepeticaoCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                           Visibility="{Binding EhFixoMensal, Converter={StaticResource BoolVis}}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Rodapé: totais da lista filtrada -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <TextBlock VerticalAlignment="Center" Margin="0,0,24,0" Opacity="0.8">
+                <Run Text="{Binding Quantidade, Mode=OneWay}" /><Run Text=" lançamento(s)" />
+            </TextBlock>
+            <TextBlock VerticalAlignment="Center" Margin="0,0,24,0">
+                <Run Text="Recebimentos: " /><Run Text="{Binding TotalRecebimentos, Converter={StaticResource Moeda}, Mode=OneWay}" FontWeight="SemiBold" Foreground="#2E9E5B" />
+            </TextBlock>
+            <TextBlock VerticalAlignment="Center" Margin="0,0,24,0">
+                <Run Text="Despesas: " /><Run Text="{Binding TotalDespesas, Converter={StaticResource Moeda}, Mode=OneWay}" FontWeight="SemiBold" Foreground="#D13438" />
+            </TextBlock>
+            <TextBlock VerticalAlignment="Center">
+                <Run Text="Saldo: " /><Run Text="{Binding Saldo, Converter={StaticResource Moeda}, Mode=OneWay}" FontWeight="SemiBold" />
+            </TextBlock>
+        </StackPanel>
+    </Grid>
 </Page>

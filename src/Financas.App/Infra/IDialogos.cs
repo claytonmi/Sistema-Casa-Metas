@@ -1,3 +1,4 @@
+using Financas.App.ViewModels;
 using Financas.Domain;
 
 namespace Financas.App.Infra;
@@ -8,4 +9,10 @@ public interface IDialogos
     Task MostrarErroAsync(string msg);
     /// <summary>Pergunta o escopo de uma alteração recorrente; null se cancelado.</summary>
     Task<EscopoAlteracao?> PerguntarEscopoAsync();
+    /// <summary>Abre o formulário de lançamento num diálogo; true se foi salvo.</summary>
+    Task<bool> MostrarFormularioAsync(LancamentoFormularioViewModel formulario);
+    /// <summary>Abre o diálogo de baixa (data e valor); true se a baixa foi gravada.</summary>
+    Task<bool> MostrarBaixaAsync(DarBaixaViewModel baixa);
+    /// <summary>Pede uma data; null se cancelado.</summary>
+    Task<DateOnly?> PerguntarDataAsync(string titulo, string msg, DateOnly padrao);
 }
