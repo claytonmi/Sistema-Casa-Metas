@@ -65,6 +65,9 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                     : GeradorOcorrencias.GerarParcelas(rec, n.Valor, n.ParcelaAtual, n.DataVencimento));
             }
 
+            if (itens.Count == 0)
+                throw new RegraNegocioException("Nenhum lançamento foi gerado para o período informado.");
+
             foreach (var item in itens) item.Observacao = observacao;
 
             if (n.JaPago && itens.Count > 0)
@@ -78,8 +81,6 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
             uow.Lancamentos.AdicionarVarios(itens);
         });
 
-        if (itens.Count == 0)
-            throw new RegraNegocioException("Nenhum lançamento foi gerado para o período informado.");
         return itens.OrderBy(i => i.DataVencimento).First().Id;
     }
 
