@@ -58,6 +58,13 @@ public sealed class GraficoViewModelFactory(GraficosService servico)
         }
     }
 
+    /// <summary>Cartão vazio exibido quando um gráfico falha ao carregar (os demais seguem normais).</summary>
+    public static GraficoCardViewModel Falha(TipoGrafico tipo, TamanhoGrafico tamanho) => new()
+    {
+        Tipo = tipo, Titulo = Titulo(tipo), Tamanho = tamanho, Vazio = true,
+        MensagemVazia = "Não foi possível carregar este gráfico.",
+    };
+
     // ---- Rosca ----
 
     internal static GraficoCardViewModel Rosca(TipoGrafico tipo, TamanhoGrafico tamanho, IReadOnlyList<Fatia> fatias)
@@ -131,7 +138,7 @@ public sealed class GraficoViewModelFactory(GraficosService servico)
     {
         // RowSeries desenha de baixo para cima: inverte para o maior ficar no topo.
         var ordem = fatias.Reverse().ToList();
-        var cores = ordem.Select(f => Cor(f.Cor)).ToList();
+        var pinceis = ordem.Select(f => new SolidColorPaint(Cor(f.Cor))).ToList();
         var serie = new RowSeries<double>
         {
             Name = "Despesa",
@@ -140,8 +147,8 @@ public sealed class GraficoViewModelFactory(GraficosService servico)
         };
         serie.PointMeasured += p =>
         {
-            if (p.Visual is not null && p.Index >= 0 && p.Index < cores.Count)
-                p.Visual.Fill = new SolidColorPaint(cores[p.Index]);
+            if (p.Visual is not null && p.Index >= 0 && p.Index < pinceis.Count)
+                p.Visual.Fill = pinceis[p.Index];
         };
         return new GraficoCardViewModel
         {

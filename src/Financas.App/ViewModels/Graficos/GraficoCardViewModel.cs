@@ -13,6 +13,7 @@ public sealed class GraficoCardViewModel
     public required string Titulo { get; init; }
     public required TamanhoGrafico Tamanho { get; init; }
     public bool Vazio { get; init; }
+    public string MensagemVazia { get; init; } = "Nenhum lançamento neste mês";
     public bool TemDados => !Vazio;
     /// <summary>true = PieChart (rosca); false = CartesianChart.</summary>
     public bool EhRosca { get; init; }

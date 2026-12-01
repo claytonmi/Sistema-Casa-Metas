@@ -159,4 +159,13 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         await using var uow = await fabrica.CriarAsync();
         return await uow.Lancamentos.PendentesAteAsync(relogio.Hoje.AddDays(-1));
     }
+
+    /// <summary>Pendentes com vencimento entre hoje e hoje + 7 dias, de qualquer mês (spec §10.6).</summary>
+    public async Task<List<Lancamento>> AVencerAsync()
+    {
+        var hoje = relogio.Hoje;
+        await using var uow = await fabrica.CriarAsync();
+        var ate = await uow.Lancamentos.PendentesAteAsync(hoje.AddDays(7));
+        return ate.Where(l => l.Status == StatusLancamento.Pendente && l.DataVencimento >= hoje).ToList();
+    }
 }

@@ -27,7 +27,7 @@ public partial class LancamentosViewModel : ObservableObject
 
     private List<LancamentoItem> _todos = [];
     private int _versaoCarga;
-    private bool _carregadoComoVencidos;
+    private bool _fonteEspecial;
 
     public LancamentosViewModel(
         LancamentoService lancamentos, EdicaoService edicao, CategoriaService categorias,
@@ -64,6 +64,7 @@ public partial class LancamentosViewModel : ObservableObject
         new(StatusFiltro.Pendentes, "Pendentes"),
         new(StatusFiltro.Pagos, "Pagos / recebidos"),
         new(StatusFiltro.Vencidos, "Vencidos"),
+        new(StatusFiltro.AVencer, "A vencer (7 dias)"),
     ];
 
     /// <summary>Categorias do filtro; Valor 0 = todas.</summary>
@@ -83,12 +84,14 @@ public partial class LancamentosViewModel : ObservableObject
     partial void OnStatusFiltroChanged(StatusFiltro value)
     {
         OnPropertyChanged(nameof(EhVencidos));
-        // Vencidos vem de outra consulta (todos os meses); as demais situações usam o mês exibido.
-        if (value == StatusFiltro.Vencidos || _carregadoComoVencidos) AoMudarFonte();
+        OnPropertyChanged(nameof(EhAVencer));
+        // Vencidos e A vencer vêm de outra consulta (todos os meses); as demais situações usam o mês exibido.
+        if (value is StatusFiltro.Vencidos or StatusFiltro.AVencer || _fonteEspecial) AoMudarFonte();
         else Reaplicar();
     }
 
     public bool EhVencidos => StatusFiltro == StatusFiltro.Vencidos;
+    public bool EhAVencer => StatusFiltro == StatusFiltro.AVencer;
 
     private async void AoMudarFonte() => await CarregarAsync();
     partial void OnCategoriaFiltroChanged(int value) => Reaplicar();
@@ -116,13 +119,18 @@ public partial class LancamentosViewModel : ObservableObject
     public async Task CarregarAsync()
     {
         var versao = ++_versaoCarga;
-        var vencidos = StatusFiltro == StatusFiltro.Vencidos;
-        var lista = vencidos ? await _lancamentos.VencidosAsync() : await _lancamentos.DoMesAsync(Mes.Ano, Mes.Mes);
+        var especial = StatusFiltro is StatusFiltro.Vencidos or StatusFiltro.AVencer;
+        var lista = StatusFiltro switch
+        {
+            StatusFiltro.Vencidos => await _lancamentos.VencidosAsync(),
+            StatusFiltro.AVencer => await _lancamentos.AVencerAsync(),
+            _ => await _lancamentos.DoMesAsync(Mes.Ano, Mes.Mes),
+        };
         var categorias = await _categorias.TodasAsync();
         if (versao != _versaoCarga) return;
 
         var hoje = _relogio.Hoje;
-        _carregadoComoVencidos = vencidos;
+        _fonteEspecial = especial;
         _todos = lista.Select(l => new LancamentoItem(l, hoje)).ToList();
 
         var opcoes = new List<Opcao<int>> { new(0, "Todas as categorias") };
@@ -165,6 +173,7 @@ public partial class LancamentosViewModel : ObservableObject
             StatusFiltro.Pendentes => !i.Pago,
             StatusFiltro.Pagos => i.Pago,
             StatusFiltro.Vencidos => i.Vencido,
+            StatusFiltro.AVencer => !i.Pago,
             _ => true,
         };
         if (!ok) return false;

@@ -189,4 +189,23 @@ public class LancamentoServiceTests : IAsyncLifetime
         Assert.Equal(["setembro", "ontem"], vencidos.Select(l => l.Descricao).ToArray());
         Assert.All(vencidos, l => Assert.NotNull(l.Categoria));
     }
+
+    [Fact]
+    public async Task AVencer_IncluiHojeEHojeMais7_ExcluiVencidosPagosEDepois()
+    {
+        NovoLancamento Em(DateOnly d, string desc, bool pago = false)
+            => Despesa(TipoRepeticao.Unico, jaPago: pago) with { DataVencimento = d, Descricao = desc };
+
+        await _svc.CriarAsync(Em(new DateOnly(2026, 11, 30), "ontem"));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 12, 1), "hoje"));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 12, 8), "hoje+7"));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 12, 9), "hoje+8"));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 12, 3), "pago", pago: true));
+        await _svc.CriarAsync(Em(new DateOnly(2027, 1, 3), "outro mes"));
+
+        var aVencer = await _svc.AVencerAsync();
+
+        Assert.Equal(["hoje", "hoje+7"], aVencer.Select(l => l.Descricao).ToArray());
+        Assert.All(aVencer, l => Assert.NotNull(l.Categoria));
+    }
 }

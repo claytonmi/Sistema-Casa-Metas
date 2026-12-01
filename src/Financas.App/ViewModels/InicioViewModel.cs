@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -96,7 +97,15 @@ public partial class InicioViewModel : ObservableObject
         var cards = new List<GraficoCardViewModel>();
         foreach (var p in preferencias)
         {
-            cards.Add(await _fabrica.CriarAsync(p.TipoGrafico, ano, mes, p.Tamanho));
+            try
+            {
+                cards.Add(await _fabrica.CriarAsync(p.TipoGrafico, ano, mes, p.Tamanho));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Falha ao carregar gráfico {p.TipoGrafico}: {ex}");
+                cards.Add(GraficoViewModelFactory.Falha(p.TipoGrafico, p.Tamanho));
+            }
             if (versao != _versaoCarga) return;
         }
         if (versao != _versaoCarga) return;
@@ -126,7 +135,7 @@ public partial class InicioViewModel : ObservableObject
     private void VerVencidas() => IrParaLancamentos(StatusFiltro.Vencidos);
 
     [RelayCommand]
-    private void VerAVencer() => IrParaLancamentos(StatusFiltro.Pendentes);
+    private void VerAVencer() => IrParaLancamentos(StatusFiltro.AVencer);
 
     private void IrParaLancamentos(StatusFiltro filtro)
     {

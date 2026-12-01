@@ -10,6 +10,14 @@
         <conv:MoedaConverter x:Key="Moeda" />
         <conv:CorValorConverter x:Key="CorValor" />
         <conv:LarguraGraficoConverter x:Key="LarguraGrafico" />
+        <DataTemplate x:Key="ModeloRosca">
+            <lvc:PieChart Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
+                          LegendTextPaint="{Binding PincelTexto}" />
+        </DataTemplate>
+        <DataTemplate x:Key="ModeloCartesiano">
+            <lvc:CartesianChart Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
+                                LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}" />
+        </DataTemplate>
         <SolidColorBrush x:Key="CorRecebido" Color="#2E9E5B" />
         <SolidColorBrush x:Key="CorGasto" Color="#D13438" />
         <Style x:Key="ValorGrande" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -114,16 +122,24 @@
                                 <StackPanel>
                                     <TextBlock Text="{Binding Titulo}" FontWeight="SemiBold" Margin="0,0,0,8" />
                                     <Grid Height="280">
-                                        <TextBlock Text="Nenhum lançamento neste mês" Opacity="0.7"
+                                        <TextBlock Text="{Binding MensagemVazia}" Opacity="0.7" TextWrapping="Wrap" TextAlignment="Center"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                    Visibility="{Binding Vazio, Converter={StaticResource BoolVis}}" />
-                                        <lvc:PieChart Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
-                                                      LegendTextPaint="{Binding PincelTexto}"
-                                                      Visibility="{Binding MostrarRosca, Converter={StaticResource BoolVis}}" />
-                                        <lvc:CartesianChart Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
-                                                            LegendPosition="{Binding PosicaoLegenda}"
-                                                            LegendTextPaint="{Binding PincelTexto}"
-                                                            Visibility="{Binding MostrarCartesiano, Converter={StaticResource BoolVis}}" />
+                                        <!-- Um único gráfico por cartão: o template é escolhido pelo tipo e nunca existem os dois. -->
+                                        <ContentControl Content="{Binding}">
+                                            <ContentControl.Style>
+                                                <Style TargetType="ContentControl" BasedOn="{StaticResource {x:Type ContentControl}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding MostrarRosca}" Value="True">
+                                                            <Setter Property="ContentTemplate" Value="{StaticResource ModeloRosca}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding MostrarCartesiano}" Value="True">
+                                                            <Setter Property="ContentTemplate" Value="{StaticResource ModeloCartesiano}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ContentControl.Style>
+                                        </ContentControl>
                                     </Grid>
                                 </StackPanel>
                             </Border>
