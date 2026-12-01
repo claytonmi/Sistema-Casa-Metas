@@ -1,4 +1,5 @@
 using Financas.Domain.Entidades;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace Financas.Infrastructure;
@@ -14,5 +15,6 @@ public class FinancasDbContext(DbContextOptions<FinancasDbContext> options) : Db
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinancasDbContext).Assembly);
 
-    public static string StringConexao(string caminhoBanco) => $"Data Source={caminhoBanco};Pooling=False";
+    public static string StringConexao(string caminhoBanco) =>
+        new SqliteConnectionStringBuilder { DataSource = caminhoBanco, Pooling = false }.ToString();
 }

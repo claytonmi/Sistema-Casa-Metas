@@ -19,14 +19,15 @@ public class DbInicializador(string caminhoBanco)
             {
                 // Libera o arquivo antes de copiar.
                 await db.Database.CloseConnectionAsync();
-                var backup = $"{caminhoBanco}.bak-{DateTime.Now:yyyyMMdd-HHmmss}";
+                var baseNome = $"{caminhoBanco}.bak-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
+                var backup = baseNome;
+                for (var i = 2; File.Exists(backup); i++) backup = $"{baseNome}-{i}";
                 File.Copy(caminhoBanco, backup, overwrite: false);
             }
 
             await db.Database.MigrateAsync();
 
-            if (!await db.Categorias.AnyAsync())
-                await SeedDados.AplicarAsync(db);
+            await SeedDados.AplicarAsync(db);
         }
         catch (Exception ex)
         {

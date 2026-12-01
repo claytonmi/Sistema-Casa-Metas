@@ -1,6 +1,7 @@
 using Financas.Application.Painel;
 using Financas.Domain;
 using Financas.Domain.Entidades;
+using Microsoft.EntityFrameworkCore;
 
 namespace Financas.Infrastructure;
 
@@ -8,13 +9,15 @@ public static class SeedDados
 {
     public static async Task AplicarAsync(FinancasDbContext db)
     {
-        db.Categorias.AddRange(
+        if (!await db.Categorias.AnyAsync())
+            db.Categorias.AddRange(
             D("Moradia", "#E57373"), D("Mercado", "#81C784"), D("Transporte", "#64B5F6"),
             D("Saúde", "#F06292"), D("Educação", "#BA68C8"), D("Lazer", "#FFB74D"),
             D("Contas", "#4DB6AC"), D("Assinaturas", "#7986CB"), D("Outros", "#A1887F"),
             R("Salário", "#2E7D32"), R("Freelance", "#00897B"), R("Rendimentos", "#1E88E5"),
             R("Outros", "#8D6E63"));
-        db.Painel.AddRange(PainelPadrao.Criar());
+        if (!await db.Painel.AnyAsync())
+            db.Painel.AddRange(PainelPadrao.Criar());
         await db.SaveChangesAsync();
     }
 

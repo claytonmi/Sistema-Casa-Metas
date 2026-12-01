@@ -72,7 +72,15 @@ public class BancoTests
 
         await new DbInicializador(banco.Caminho).InicializarAsync();
 
+        var backup = Assert.Single(Directory.GetFiles(banco.Pasta, "financas.db.bak-*"));
+        Assert.True(TabelaExiste(backup, "x"));
+        Assert.False(TabelaExiste(backup, "Categorias"));
+        Assert.True(TabelaExiste(banco.Caminho, "Categorias"));
+
+        // Segunda inicialização: sem migrations pendentes, não cria novo backup.
+        await new DbInicializador(banco.Caminho).InicializarAsync();
         Assert.Single(Directory.GetFiles(banco.Pasta, "financas.db.bak-*"));
+
         await banco.InicializarAsync();
         await using var uow = await banco.Fabrica.CriarAsync();
         Assert.Equal(13, (await uow.Categorias.TodasAsync()).Count);
@@ -88,6 +96,33 @@ public class BancoTests
 
         Assert.Equal(banco.Caminho, ex.Caminho);
         Assert.Equal("lixo", await File.ReadAllTextAsync(banco.Caminho));
+    }
+
+    [Fact]
+    public async Task Inicializar_SemPainelComCategorias_RecriaSoPainel()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        await using (var uow = await banco.Fabrica.CriarAsync())
+        {
+            uow.Painel.SubstituirTodos([]);
+            await uow.SalvarAsync();
+        }
+
+        await new DbInicializador(banco.Caminho).InicializarAsync();
+
+        await using var uow2 = await banco.Fabrica.CriarAsync();
+        Assert.Equal(7, (await uow2.Painel.TodosAsync()).Count);
+        Assert.Equal(13, (await uow2.Categorias.TodasAsync()).Count);
+    }
+
+    private static bool TabelaExiste(string arquivo, string tabela)
+    {
+        using var conn = new SqliteConnection($"Data Source={arquivo};Pooling=False;Mode=ReadOnly");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=$n";
+        cmd.Parameters.AddWithValue("$n", tabela);
+        return (long)cmd.ExecuteScalar()! > 0;
     }
 
     private static Lancamento Novo(int categoriaId, decimal valor) => new()
