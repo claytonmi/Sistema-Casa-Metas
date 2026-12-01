@@ -3,7 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:views="clr-namespace:Financas.App.Views"
-                 Title="Finanças" Width="1280" Height="800" MinWidth="1100" MinHeight="700"
+                 Title="Finanças" Icon="pack://application:,,,/Assets/financas.ico" Width="1280" Height="800" MinWidth="1100" MinHeight="700"
                  WindowBackdropType="Mica" ExtendsContentIntoTitleBar="True"
                  WindowStartupLocation="CenterScreen">
     <Grid>
@@ -12,7 +12,11 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="Finanças" />
+        <ui:TitleBar Grid.Row="0" Title="Finanças">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/financas.ico" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
 
         <ui:NavigationView x:Name="Navegacao" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed">
             <ui:NavigationView.MenuItems>
