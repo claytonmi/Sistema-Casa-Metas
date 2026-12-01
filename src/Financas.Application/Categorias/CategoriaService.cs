@@ -7,6 +7,8 @@ namespace Financas.Application.Categorias;
 
 public partial class CategoriaService(IUnitOfWorkFactory fabrica)
 {
+    public const string MensagemEmUso = "Categoria em uso. Desative-a em vez de excluir.";
+
     public async Task<List<Categoria>> TodasAsync()
     {
         await using var uow = await fabrica.CriarAsync();
@@ -61,7 +63,7 @@ public partial class CategoriaService(IUnitOfWorkFactory fabrica)
         await using var uow = await fabrica.CriarAsync();
         var c = await uow.Categorias.ObterAsync(id) ?? throw new RegraNegocioException("Categoria não encontrada.");
         if (await uow.Lancamentos.ExisteComCategoriaAsync(id) || await uow.Recorrencias.ExisteComCategoriaAsync(id))
-            throw new RegraNegocioException("Categoria em uso. Desative-a em vez de excluir.");
+            throw new RegraNegocioException(MensagemEmUso);
         uow.Categorias.Remover(c);
         await uow.SalvarAsync();
     }

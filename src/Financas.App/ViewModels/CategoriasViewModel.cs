@@ -79,9 +79,11 @@ public partial class CategoriasViewModel(
         {
             await categorias.ExcluirAsync(item.Id);
         }
-        catch (RegraNegocioException ex) when (ex.Message.StartsWith("Categoria em uso", StringComparison.Ordinal))
+        catch (RegraNegocioException ex) when (ex.Message == CategoriaService.MensagemEmUso)
         {
-            if (item.Ativa && await dialogos.ConfirmarAsync("Categoria em uso", $"{ex.Message}\n\nDeseja desativá-la?"))
+            if (!item.Ativa)
+                await dialogos.MostrarErroAsync("Esta categoria está em uso e já está desativada; ela não pode ser excluída.");
+            else if (await dialogos.ConfirmarAsync("Categoria em uso", "Esta categoria está em uso e não pode ser excluída. Deseja desativá-la?"))
                 await categorias.DefinirAtivaAsync(item.Id, false);
         }
         await CarregarAsync();

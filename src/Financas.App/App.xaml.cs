@@ -81,7 +81,7 @@ public partial class App : System.Windows.Application
             // 6. Janela principal
             var janela = _host.Services.GetRequiredService<MainWindow>();
             janela.Show();
-            if (tema == TemaApp.Sistema) SystemThemeWatcher.Watch(janela, WindowBackdropType.Mica, true);
+            _host.Services.GetRequiredService<ITemaAplicador>().Definir(janela);
         }
         catch (Exception ex)
         {
