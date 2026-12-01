@@ -49,7 +49,8 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                     Tipo = fixo ? TipoRecorrencia.FixoMensal : TipoRecorrencia.Parcelado,
                     TipoLancamento = n.Tipo,
                     Descricao = descricao,
-                    Valor = valor,
+                    // Recorrencia.Valor é sempre o valor por ocorrência; no Parcelado, o da parcela base.
+                    Valor = fixo ? valor : GeradorOcorrencias.ValorBaseParcela(valor, n.TotalParcelas!.Value),
                     CategoriaId = n.CategoriaId,
                     DataInicio = n.DataVencimento,
                     DiaVencimento = n.DataVencimento.Day,

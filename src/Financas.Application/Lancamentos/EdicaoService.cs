@@ -28,6 +28,9 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
         await LancamentoService.ValidarCategoriaAsync(uow, a.CategoriaId, item.Tipo, item.CategoriaId);
 
         if (item.RecorrenciaId is null) escopo = EscopoAlteracao.SoEste;
+        if (escopo != EscopoAlteracao.SoEste &&
+            (a.DataVencimento.Year != item.DataVencimento.Year || a.DataVencimento.Month != item.DataVencimento.Month))
+            throw new RegraNegocioException("Em alterações em lote só é possível mudar o dia do vencimento, não o mês.");
 
         await uow.ExecutarEmTransacaoAsync(async () =>
         {
@@ -44,6 +47,12 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
                     AtualizarRegra(rec, descricao, valor, a.CategoriaId, a.DataVencimento.Day);
                     foreach (var l in Pendentes(await uow.Lancamentos.DaRecorrenciaAsync(rec.Id)))
                         Aplicar(l, descricao, valor, a.CategoriaId, NoMesmoMes(l.DataVencimento, rec.DiaVencimento));
+                    if (rec.Tipo == TipoRecorrencia.Parcelado && rec.DataFim is { } fimParcelas)
+                    {
+                        // O fim do parcelado é a última parcela, agora no novo dia.
+                        rec.DataFim = NoMesmoMes(fimParcelas, rec.DiaVencimento);
+                        rec.GeradoAte = rec.DataFim;
+                    }
                     if (item.Status == StatusLancamento.Pendente) item.Observacao = observacao;
                     break;
                 }
@@ -77,8 +86,8 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
 
                     foreach (var l in afetados)
                     {
-                        var vencimento = l.Id == item.Id ? a.DataVencimento : NoMesmoMes(l.DataVencimento, dia);
-                        Aplicar(l, descricao, valor, a.CategoriaId, vencimento);
+                        // Mesmo mês garantido acima: para o próprio item isto resulta em a.DataVencimento.
+                        Aplicar(l, descricao, valor, a.CategoriaId, NoMesmoMes(l.DataVencimento, dia));
                         l.RecorrenciaId = nova.Id;
                     }
                     if (item.Status == StatusLancamento.Pendente) item.Observacao = observacao;

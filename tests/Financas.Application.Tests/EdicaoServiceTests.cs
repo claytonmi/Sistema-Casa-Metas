@@ -413,6 +413,106 @@ public class EdicaoServiceTests : IAsyncLifetime
         Assert.Equal(D(2027, 5, 31), (await RecAsync(recId)).DataFim);
     }
 
+    [Theory]
+    [InlineData(EscopoAlteracao.Todos)]
+    [InlineData(EscopoAlteracao.EsteEProximos)]
+    public async Task EditarEmLote_MudandoMes_Falha(EscopoAlteracao escopo)
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+
+        var ex = await Assert.ThrowsAsync<RegraNegocioException>(() => _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1200m, _catDespesa, D(2027, 4, 10), null), escopo));
+        Assert.Equal("Em alterações em lote só é possível mudar o dia do vencimento, não o mês.", ex.Message);
+
+        var itens = await ItensAsync(recId);
+        Assert.Equal(12, itens.Count);
+        Assert.All(itens, i => Assert.Equal(1000m, i.Valor));
+        Assert.Equal(D(2027, 3, 10), (await LancAsync(mar.Id))!.DataVencimento);
+        Assert.Null((await RecAsync(recId)).DataFim);
+    }
+
+    [Fact]
+    public async Task EditarSoEste_MudandoMes_Permitido()
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+
+        await _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1000m, _catDespesa, D(2027, 4, 2), null), EscopoAlteracao.SoEste);
+
+        Assert.Equal(D(2027, 4, 2), (await LancAsync(mar.Id))!.DataVencimento);
+    }
+
+    [Fact]
+    public async Task EditarTodos_Parcelado_RecalculaDataFimEGeradoAte()
+    {
+        var id = await _lancamentos.CriarAsync(new NovoLancamento(
+            TipoLancamento.Despesa, "TV", 1000m, _catDespesa, D(2026, 12, 10), TipoRepeticao.Parcelado, TotalParcelas: 10));
+        var recId = (await LancAsync(id))!.RecorrenciaId!.Value;
+        var quarta = (await ItensAsync(recId)).Single(i => i.NumeroParcela == 4);
+
+        await _svc.EditarAsync(quarta.Id,
+            new AlteracaoLancamento("TV", 150m, _catDespesa, D(2027, 3, 31), null), EscopoAlteracao.Todos);
+
+        var itens = await ItensAsync(recId);
+        Assert.All(itens, i => Assert.Equal(150m, i.Valor));
+        Assert.Equal(Enumerable.Range(1, 10).Select(n => (int?)n), itens.Select(i => i.NumeroParcela));
+        Assert.Equal(D(2027, 2, 28), itens.Single(i => i.NumeroParcela == 3).DataVencimento);
+        var ultima = itens[^1].DataVencimento;
+        Assert.Equal(D(2027, 9, 30), ultima);
+        var rec = await RecAsync(recId);
+        Assert.Equal(ultima, rec.DataFim);
+        Assert.Equal(ultima, rec.GeradoAte);
+        Assert.Equal(150m, rec.Valor);
+    }
+
+    [Fact]
+    public async Task EditarEsteEProximos_Pendente_MudaDiaDeTodosOsProximos()
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+
+        await _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1000m, _catDespesa, D(2027, 3, 20), null), EscopoAlteracao.EsteEProximos);
+
+        Assert.Equal(D(2027, 3, 20), (await LancAsync(mar.Id))!.DataVencimento);
+        var novoRecId = (await LancAsync(mar.Id))!.RecorrenciaId!.Value;
+        Assert.Equal(20, (await RecAsync(novoRecId)).DiaVencimento);
+        var novas = await ItensAsync(novoRecId);
+        Assert.Equal(Enumerable.Range(3, 9).Select(m => D(2027, m, 20)), novas.Select(i => i.DataVencimento));
+        Assert.Equal(new[] { 10, 10, 10 }, (await ItensAsync(recId)).Select(i => i.DataVencimento.Day));
+    }
+
+    [Theory]
+    [InlineData(EscopoAlteracao.Todos)]
+    [InlineData(EscopoAlteracao.EsteEProximos)]
+    public async Task EditarEmLote_Observacao_SoNoItemEditadoPendente(EscopoAlteracao escopo)
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+        var dez = await DoMesAsync(recId, 2026, 12);
+
+        await _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1000m, _catDespesa, mar.DataVencimento, " reajuste "), escopo);
+        await _svc.EditarAsync(dez.Id,
+            new AlteracaoLancamento("Aluguel", 1000m, _catDespesa, dez.DataVencimento, "pago"), escopo);
+
+        Assert.Equal("reajuste", (await LancAsync(mar.Id))!.Observacao);
+        Assert.Null((await LancAsync(dez.Id))!.Observacao); // pago: lote não altera
+        var demais = (await ItensAsync(recId)).Concat(await ItensDasNovasAsync(recId)).Where(i => i.Id != mar.Id);
+        Assert.All(demais, i => Assert.Null(i.Observacao));
+    }
+
+    /// <summary>Lançamentos de regras criadas a partir de <paramref name="recId"/> (divisões em cadeia).</summary>
+    private async Task<List<Lancamento>> ItensDasNovasAsync(int recId)
+    {
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        var d = D(2026, 12, 1);
+        var todos = await uow.Lancamentos.DoPeriodoAsync(d, D(2027, 12, 31));
+        return todos.Where(l => l.RecorrenciaId != recId).ToList();
+    }
+
     [Fact]
     public async Task EncerrarRepeticao_DepoisDoFimAtual_NaoEstendeRegra()
     {

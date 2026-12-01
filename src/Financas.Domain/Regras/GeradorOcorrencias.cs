@@ -33,7 +33,7 @@ public static class GeradorOcorrencias
         Recorrencia r, decimal valorTotal, int parcelaAtual, DateOnly vencimentoParcelaAtual)
     {
         var total = r.TotalParcelas ?? throw new InvalidOperationException("TotalParcelas é obrigatório.");
-        var baseParcela = Math.Floor(valorTotal / total * 100) / 100;
+        var baseParcela = ValorBaseParcela(valorTotal, total);
         var diferenca = valorTotal - baseParcela * total;
         var dia = vencimentoParcelaAtual.Day;
         var indiceAtual = Indice(vencimentoParcelaAtual);
@@ -52,6 +52,10 @@ public static class GeradorOcorrencias
         }
         return itens;
     }
+
+    /// <summary>Valor de cada parcela, truncado em centavos; a diferença do arredondamento vai para a 1ª parcela.</summary>
+    public static decimal ValorBaseParcela(decimal valorTotal, int totalParcelas)
+        => Math.Floor(valorTotal / totalParcelas * 100) / 100;
 
     private static Lancamento Nova(Recorrencia r, DateOnly data, decimal valor, int? numeroParcela) => new()
     {

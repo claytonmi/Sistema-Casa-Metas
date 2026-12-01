@@ -87,6 +87,17 @@ public class LancamentoServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CriarParcelado_RecorrenciaValorEhValorDaParcela()
+    {
+        var id = await _svc.CriarAsync(Despesa(TipoRepeticao.Parcelado, total: 3) with { Valor = 100m });
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        var recId = (await uow.Lancamentos.ObterAsync(id))!.RecorrenciaId!.Value;
+        Assert.Equal(33.33m, (await uow.Recorrencias.ObterAsync(recId))!.Valor);
+        Assert.Equal(new[] { 33.34m, 33.33m, 33.33m },
+            (await uow.Lancamentos.DaRecorrenciaAsync(recId)).Select(l => l.Valor));
+    }
+
+    [Fact]
     public async Task Criar_CategoriaDeOutroTipo_Falha()
         => await Assert.ThrowsAsync<RegraNegocioException>(() => _svc.CriarAsync(
             new NovoLancamento(TipoLancamento.Despesa, "X", 10m, _catRecebimento, Hoje, TipoRepeticao.Unico)));
