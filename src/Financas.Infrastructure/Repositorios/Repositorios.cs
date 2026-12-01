@@ -22,7 +22,7 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
             .ToListAsync();
 
     public Task<List<Lancamento>> PendentesAteAsync(DateOnly data) =>
-        db.Lancamentos.Include(l => l.Categoria)
+        db.Lancamentos.Include(l => l.Categoria).Include(l => l.Recorrencia)
             .Where(l => l.Status == StatusLancamento.Pendente && l.DataVencimento <= data)
             .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
             .ToListAsync();

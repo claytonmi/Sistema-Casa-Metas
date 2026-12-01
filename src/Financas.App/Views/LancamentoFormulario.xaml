@@ -5,11 +5,11 @@
              Width="520">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis" />
-        <Style x:Key="Rotulo" TargetType="TextBlock">
+        <Style x:Key="Rotulo" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Margin" Value="0,0,0,4" />
             <Setter Property="Opacity" Value="0.8" />
         </Style>
-        <Style x:Key="Erro" TargetType="TextBlock">
+        <Style x:Key="Erro" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Foreground" Value="#D13438" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="0,4,0,0" />
@@ -66,7 +66,7 @@
                 <ComboBox ItemsSource="{Binding Categorias}" SelectedValuePath="Id" DisplayMemberPath="Nome"
                           SelectedValue="{Binding CategoriaId}" Margin="0,0,0,12" HorizontalAlignment="Stretch" />
 
-                <StackPanel Visibility="{Binding IsFixo, Converter={StaticResource BoolVis}}" Margin="0,0,0,12">
+                <StackPanel Visibility="{Binding MostraDataFim, Converter={StaticResource BoolVis}}" Margin="0,0,0,12">
                     <TextBlock Text="Data final (opcional)" Style="{StaticResource Rotulo}" />
                     <DatePicker SelectedDate="{Binding DataFim}" />
                 </StackPanel>

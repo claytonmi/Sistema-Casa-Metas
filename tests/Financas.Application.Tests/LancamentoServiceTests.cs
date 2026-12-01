@@ -171,4 +171,22 @@ public class LancamentoServiceTests : IAsyncLifetime
         Assert.Single(await _svc.DoMesAsync(2026, 12));
         Assert.Empty(await _svc.DoMesAsync(2027, 1));
     }
+
+    [Fact]
+    public async Task Vencidos_RetornaPendentesDeMesesAnterioresSemPagosNemFuturos()
+    {
+        NovoLancamento Em(DateOnly d, string desc, bool pago = false)
+            => Despesa(TipoRepeticao.Unico, jaPago: pago) with { DataVencimento = d, Descricao = desc };
+
+        await _svc.CriarAsync(Em(new DateOnly(2026, 9, 10), "setembro"));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 11, 30), "ontem"));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 10, 5), "pago", pago: true));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 12, 1), "hoje"));
+        await _svc.CriarAsync(Em(new DateOnly(2026, 12, 20), "futuro"));
+
+        var vencidos = await _svc.VencidosAsync();
+
+        Assert.Equal(["setembro", "ontem"], vencidos.Select(l => l.Descricao).ToArray());
+        Assert.All(vencidos, l => Assert.NotNull(l.Categoria));
+    }
 }

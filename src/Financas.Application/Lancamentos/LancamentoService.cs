@@ -152,4 +152,11 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         await using var uow = await fabrica.CriarAsync();
         return await uow.Lancamentos.DoPeriodoAsync(Datas.PrimeiroDia(primeiro), Datas.UltimoDia(primeiro));
     }
+
+    /// <summary>Pendentes com vencimento anterior a hoje, de qualquer mês (spec §10.6).</summary>
+    public async Task<List<Lancamento>> VencidosAsync()
+    {
+        await using var uow = await fabrica.CriarAsync();
+        return await uow.Lancamentos.PendentesAteAsync(relogio.Hoje.AddDays(-1));
+    }
 }

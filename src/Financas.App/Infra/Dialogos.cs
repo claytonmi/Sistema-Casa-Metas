@@ -96,7 +96,7 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
     private async Task<bool> MostrarModalAsync(string titulo, UIElement conteudo, Action<EventHandler<bool>> assinar)
     {
         var salvo = false;
-        var dialogo = new ContentDialog(servico.GetDialogHostEx()) { Title = titulo, Content = conteudo };
+        var dialogo = new ContentDialog(servico.GetDialogHostEx()) { Title = titulo, Content = conteudo, IsFooterVisible = false };
         assinar((_, ok) => { salvo = ok; dialogo.Hide(); });
         await servico.ShowAsync(dialogo, CancellationToken.None);
         return salvo;

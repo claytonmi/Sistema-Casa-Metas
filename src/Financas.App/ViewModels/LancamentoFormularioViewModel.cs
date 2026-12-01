@@ -27,6 +27,7 @@ public partial class LancamentoFormularioViewModel(
     private int? _categoriaOriginalId;
     private EscopoAlteracao _escopo = EscopoAlteracao.SoEste;
     private bool _preparando;
+    private int _versaoCategorias;
 
     /// <summary>true = salvo; false = cancelado.</summary>
     public event EventHandler<bool>? Concluido;
@@ -60,7 +61,7 @@ public partial class LancamentoFormularioViewModel(
     [ObservableProperty] private int? _categoriaId;
     [ObservableProperty] private DateTime? _vencimento;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFixo), nameof(IsParcelado), nameof(MostraParcelas), nameof(RotuloValor))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFixo), nameof(IsParcelado), nameof(MostraParcelas), nameof(MostraDataFim), nameof(RotuloValor))]
     private TipoRepeticao _repeticao = TipoRepeticao.Unico;
 
     [ObservableProperty] private DateTime? _dataFim;
@@ -75,6 +76,7 @@ public partial class LancamentoFormularioViewModel(
     public bool IsParcelado => Repeticao == TipoRepeticao.Parcelado;
     /// <summary>Total e parcela atual só existem na criação.</summary>
     public bool MostraParcelas => IsNovo && IsParcelado;
+    public bool MostraDataFim => IsNovo && IsFixo;
     public string RotuloValor => IsParcelado ? (IsNovo ? "Valor total (R$)" : "Valor da parcela (R$)") : "Valor (R$)";
     public string RotuloJaPago => Tipo == TipoLancamento.Recebimento ? "Já recebido" : "Já pago";
 
@@ -147,13 +149,16 @@ public partial class LancamentoFormularioViewModel(
         OnPropertyChanged(nameof(AvisoEscopo));
         OnPropertyChanged(nameof(TemAvisoEscopo));
         OnPropertyChanged(nameof(MostraParcelas));
+        OnPropertyChanged(nameof(MostraDataFim));
         OnPropertyChanged(nameof(RotuloValor));
         Revalidar();
     }
 
     private async Task RecarregarCategoriasAsync()
     {
+        var versao = ++_versaoCategorias;
         var lista = await categoriasServico.ListarParaSelecaoAsync(Tipo, _categoriaOriginalId);
+        if (versao != _versaoCategorias) return; // resposta antiga: o tipo mudou de novo
         Categorias.Clear();
         foreach (var c in lista) Categorias.Add(c);
     }
@@ -162,8 +167,11 @@ public partial class LancamentoFormularioViewModel(
     {
         if (_preparando || !IsNovo) return;
         CategoriaId = null;
-        _ = RecarregarCategoriasAsync();
+        AoTrocarTipoAsync();
     }
+
+    // async void de propósito: exceções vão ao tratador global em vez de se perderem numa Task descartada.
+    private async void AoTrocarTipoAsync() => await RecarregarCategoriasAsync();
 
     partial void OnVencimentoChanged(DateTime? value)
     {

@@ -8,7 +8,7 @@
         <BooleanToVisibilityConverter x:Key="BoolVis" />
         <conv:MoedaConverter x:Key="Moeda" />
         <conv:CorValorConverter x:Key="CorValor" />
-        <Style x:Key="BotaoLinha" TargetType="ui:Button">
+        <Style x:Key="BotaoLinha" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
             <Setter Property="Appearance" Value="Transparent" />
             <Setter Property="Padding" Value="6" />
             <Setter Property="Margin" Value="0,0,2,0" />
@@ -26,10 +26,10 @@
         <!-- Cabeçalho: navegação de mês e novo lançamento -->
         <Grid Grid.Row="0" Margin="0,0,0,12">
             <StackPanel Orientation="Horizontal">
-                <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding Mes.AnteriorCommand}" ToolTip="Mês anterior" />
+                <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding Mes.Anterior}" ToolTip="Mês anterior" />
                 <TextBlock Text="{Binding Mes.Titulo}" FontSize="22" FontWeight="SemiBold" Width="220"
                            TextAlignment="Center" VerticalAlignment="Center" />
-                <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding Mes.ProximoCommand}" ToolTip="Próximo mês" />
+                <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding Mes.Proximo}" ToolTip="Próximo mês" />
             </StackPanel>
             <ui:Button HorizontalAlignment="Right" Appearance="Primary" Icon="{ui:SymbolIcon Add24}"
                        Content="Novo lançamento" Command="{Binding NovoCommand}" />
@@ -46,6 +46,9 @@
             <ui:TextBox Width="240" Margin="0,0,8,0" PlaceholderText="Buscar descrição"
                         Text="{Binding Busca, UpdateSourceTrigger=PropertyChanged}" />
             <ui:Button Content="Limpar filtros" Command="{Binding LimparFiltrosCommand}" />
+            <TextBlock Text="Todas as contas vencidas (de qualquer mês)" FontWeight="SemiBold" Foreground="#D13438"
+                       Margin="16,0,0,0" VerticalAlignment="Center"
+                       Visibility="{Binding EhVencidos, Converter={StaticResource BoolVis}}" />
         </StackPanel>
 
         <!-- Lista -->

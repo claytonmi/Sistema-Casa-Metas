@@ -27,6 +27,7 @@ public partial class LancamentosViewModel : ObservableObject
 
     private List<LancamentoItem> _todos = [];
     private int _versaoCarga;
+    private bool _carregadoComoVencidos;
 
     public LancamentosViewModel(
         LancamentoService lancamentos, EdicaoService edicao, CategoriaService categorias,
@@ -79,7 +80,17 @@ public partial class LancamentosViewModel : ObservableObject
     [ObservableProperty] private decimal _saldo;
 
     partial void OnTipoFiltroChanged(TipoFiltro value) => Reaplicar();
-    partial void OnStatusFiltroChanged(StatusFiltro value) => Reaplicar();
+    partial void OnStatusFiltroChanged(StatusFiltro value)
+    {
+        OnPropertyChanged(nameof(EhVencidos));
+        // Vencidos vem de outra consulta (todos os meses); as demais situações usam o mês exibido.
+        if (value == StatusFiltro.Vencidos || _carregadoComoVencidos) AoMudarFonte();
+        else Reaplicar();
+    }
+
+    public bool EhVencidos => StatusFiltro == StatusFiltro.Vencidos;
+
+    private async void AoMudarFonte() => await CarregarAsync();
     partial void OnCategoriaFiltroChanged(int value) => Reaplicar();
     partial void OnBuscaChanged(string value) => Reaplicar();
 
@@ -105,11 +116,13 @@ public partial class LancamentosViewModel : ObservableObject
     public async Task CarregarAsync()
     {
         var versao = ++_versaoCarga;
-        var lista = await _lancamentos.DoMesAsync(Mes.Ano, Mes.Mes);
+        var vencidos = StatusFiltro == StatusFiltro.Vencidos;
+        var lista = vencidos ? await _lancamentos.VencidosAsync() : await _lancamentos.DoMesAsync(Mes.Ano, Mes.Mes);
         var categorias = await _categorias.TodasAsync();
         if (versao != _versaoCarga) return;
 
         var hoje = _relogio.Hoje;
+        _carregadoComoVencidos = vencidos;
         _todos = lista.Select(l => new LancamentoItem(l, hoje)).ToList();
 
         var opcoes = new List<Opcao<int>> { new(0, "Todas as categorias") };
@@ -151,7 +164,7 @@ public partial class LancamentosViewModel : ObservableObject
         {
             StatusFiltro.Pendentes => !i.Pago,
             StatusFiltro.Pagos => i.Pago,
-            StatusFiltro.Vencidos => !i.Pago && i.Vencimento < hoje,
+            StatusFiltro.Vencidos => i.Vencido,
             _ => true,
         };
         if (!ok) return false;
