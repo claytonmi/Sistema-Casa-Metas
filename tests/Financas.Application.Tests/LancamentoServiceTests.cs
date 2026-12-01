@@ -123,6 +123,37 @@ public class LancamentoServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CriarFixoMensal_DataFimAnteriorAoVencimento_FalhaSemGravarNada()
+    {
+        var n = Despesa(TipoRepeticao.FixoMensal) with { DataFim = new DateOnly(2026, 12, 1) };
+        var ex = await Assert.ThrowsAsync<RegraNegocioException>(() => _svc.CriarAsync(n));
+        Assert.Equal("A data final deve ser igual ou posterior ao vencimento.", ex.Message);
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        Assert.Empty(await uow.Lancamentos.DoPeriodoAsync(new DateOnly(2000, 1, 1), new DateOnly(2100, 1, 1)));
+        Assert.Empty(await uow.Recorrencias.AtivasEmAsync(new DateOnly(2000, 1, 1)));
+    }
+
+    [Fact]
+    public async Task CriarFixoMensal_SemOcorrencias_DesfazRecorrencia()
+    {
+        // vencimento no passado e DataFim antes da janela gerada: a geração começa em "hoje" e fica vazia
+        var n = Despesa(TipoRepeticao.FixoMensal) with
+        {
+            DataVencimento = new DateOnly(2026, 10, 5),
+            DataFim = new DateOnly(2026, 10, 20)
+        };
+        await Assert.ThrowsAsync<RegraNegocioException>(() => _svc.CriarAsync(n));
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        Assert.Empty(await uow.Lancamentos.DoPeriodoAsync(new DateOnly(2000, 1, 1), new DateOnly(2100, 1, 1)));
+        Assert.Empty(await uow.Recorrencias.AtivasEmAsync(new DateOnly(2000, 1, 1)));
+    }
+
+    [Fact]
+    public async Task Criar_ValorQueArredondaParaZero_Falha()
+        => await Assert.ThrowsAsync<RegraNegocioException>(
+            () => _svc.CriarAsync(Despesa(TipoRepeticao.Unico) with { Valor = 0.004m }));
+
+    [Fact]
     public async Task DoMes_RetornaSoDoMes()
     {
         await _svc.CriarAsync(Despesa(TipoRepeticao.Unico));

@@ -9,9 +9,12 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 {
     public async Task<int> CriarAsync(NovoLancamento n)
     {
+        var valor = Math.Round(n.Valor, 2, MidpointRounding.AwayFromZero);
         var descricao = n.Descricao?.Trim() ?? "";
         if (descricao.Length == 0) throw new RegraNegocioException("Informe a descrição.");
-        if (n.Valor <= 0) throw new RegraNegocioException("O valor deve ser maior que zero.");
+        if (valor <= 0) throw new RegraNegocioException("O valor deve ser maior que zero.");
+        if (n.Repeticao == TipoRepeticao.FixoMensal && n.DataFim is { } fim && fim < n.DataVencimento)
+            throw new RegraNegocioException("A data final deve ser igual ou posterior ao vencimento.");
         if (n.Repeticao == TipoRepeticao.Parcelado)
         {
             if (n.TotalParcelas is not (>= 2 and <= 360))
@@ -36,7 +39,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                 {
                     Tipo = n.Tipo,
                     Descricao = descricao,
-                    Valor = n.Valor,
+                    Valor = valor,
                     CategoriaId = n.CategoriaId,
                     DataVencimento = n.DataVencimento,
                     Status = StatusLancamento.Pendente
@@ -50,7 +53,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                     Tipo = fixo ? TipoRecorrencia.FixoMensal : TipoRecorrencia.Parcelado,
                     TipoLancamento = n.Tipo,
                     Descricao = descricao,
-                    Valor = n.Valor,
+                    Valor = valor,
                     CategoriaId = n.CategoriaId,
                     DataInicio = n.DataVencimento,
                     DiaVencimento = n.DataVencimento.Day,
@@ -62,7 +65,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 
                 itens.AddRange(fixo
                     ? GeradorOcorrencias.GerarFixoMensal(rec, relogio.Hoje)
-                    : GeradorOcorrencias.GerarParcelas(rec, n.Valor, n.ParcelaAtual, n.DataVencimento));
+                    : GeradorOcorrencias.GerarParcelas(rec, valor, n.ParcelaAtual, n.DataVencimento));
             }
 
             if (itens.Count == 0)
@@ -86,6 +89,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 
     public async Task DarBaixaAsync(int id, DateOnly data, decimal valorPago)
     {
+        valorPago = Math.Round(valorPago, 2, MidpointRounding.AwayFromZero);
         if (valorPago <= 0) throw new RegraNegocioException("O valor pago deve ser maior que zero.");
         await using var uow = await fabrica.CriarAsync();
         var l = await uow.Lancamentos.ObterAsync(id) ?? throw new RegraNegocioException("Lançamento não encontrado.");
