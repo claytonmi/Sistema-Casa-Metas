@@ -1,0 +1,102 @@
+using Financas.Application.Tests.Infra;
+using Financas.Domain;
+using Financas.Domain.Entidades;
+using Financas.Infrastructure;
+using Microsoft.Data.Sqlite;
+
+namespace Financas.Application.Tests.Infra;
+
+public class BancoTests
+{
+    [Fact]
+    public async Task Inicializar_BancoNovo_CriaArquivoESeed()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        Assert.True(File.Exists(banco.Caminho));
+
+        await using var uow = await banco.Fabrica.CriarAsync();
+        var categorias = await uow.Categorias.TodasAsync();
+        Assert.Equal(13, categorias.Count);
+        Assert.Equal(9, categorias.Count(c => c.Tipo == TipoLancamento.Despesa));
+        Assert.Equal(4, categorias.Count(c => c.Tipo == TipoLancamento.Recebimento));
+
+        var painel = await uow.Painel.TodosAsync();
+        Assert.Equal(7, painel.Count);
+        Assert.Equal(
+            new[] { TipoGrafico.DespesasPorCategoria, TipoGrafico.RecebidoXGasto },
+            painel.Where(p => p.Visivel).Select(p => p.TipoGrafico).OrderBy(t => t).ToArray());
+    }
+
+    [Fact]
+    public async Task Inicializar_DuasVezes_NaoDuplicaSeed()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        await new DbInicializador(banco.Caminho).InicializarAsync();
+
+        await using var uow = await banco.Fabrica.CriarAsync();
+        Assert.Equal(13, (await uow.Categorias.TodasAsync()).Count);
+        Assert.Equal(7, (await uow.Painel.TodosAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Valor_IdaEVolta_PreservaCentavos()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        int id1, id2;
+        await using (var uow = await banco.Fabrica.CriarAsync())
+        {
+            var cat = (await uow.Categorias.TodasAsync()).First();
+            var a = Novo(cat.Id, 1234.56m);
+            var b = Novo(cat.Id, 0.01m);
+            uow.Lancamentos.AdicionarVarios([a, b]);
+            await uow.SalvarAsync();
+            id1 = a.Id; id2 = b.Id;
+        }
+
+        await using var uow2 = await banco.Fabrica.CriarAsync();
+        Assert.Equal(1234.56m, (await uow2.Lancamentos.ObterAsync(id1))!.Valor);
+        Assert.Equal(0.01m, (await uow2.Lancamentos.ObterAsync(id2))!.Valor);
+    }
+
+    [Fact]
+    public async Task Inicializar_ComMigrationPendente_CriaBackupAntes()
+    {
+        await using var banco = await BancoTeste.CriarAsync(inicializar: false);
+        using (var conn = new SqliteConnection($"Data Source={banco.Caminho};Pooling=False"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "CREATE TABLE x (id INTEGER)";
+            cmd.ExecuteNonQuery();
+        }
+
+        await new DbInicializador(banco.Caminho).InicializarAsync();
+
+        Assert.Single(Directory.GetFiles(banco.Pasta, "financas.db.bak-*"));
+        await banco.InicializarAsync();
+        await using var uow = await banco.Fabrica.CriarAsync();
+        Assert.Equal(13, (await uow.Categorias.TodasAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Inicializar_ArquivoInvalido_LancaFalhaBancoComCaminho()
+    {
+        await using var banco = await BancoTeste.CriarAsync(inicializar: false);
+        await File.WriteAllTextAsync(banco.Caminho, "lixo");
+
+        var ex = await Assert.ThrowsAsync<FalhaBancoException>(() => new DbInicializador(banco.Caminho).InicializarAsync());
+
+        Assert.Equal(banco.Caminho, ex.Caminho);
+        Assert.Equal("lixo", await File.ReadAllTextAsync(banco.Caminho));
+    }
+
+    private static Lancamento Novo(int categoriaId, decimal valor) => new()
+    {
+        Tipo = TipoLancamento.Despesa,
+        Descricao = "teste",
+        Valor = valor,
+        CategoriaId = categoriaId,
+        DataVencimento = new DateOnly(2026, 12, 10),
+        Status = StatusLancamento.Pendente,
+    };
+}

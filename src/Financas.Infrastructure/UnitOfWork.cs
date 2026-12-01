@@ -1,0 +1,39 @@
+using Financas.Application.Abstracoes;
+using Financas.Infrastructure.Repositorios;
+using Microsoft.EntityFrameworkCore;
+
+namespace Financas.Infrastructure;
+
+internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
+{
+    public ILancamentoRepository Lancamentos { get; } = new LancamentoRepository(db);
+    public IRecorrenciaRepository Recorrencias { get; } = new RecorrenciaRepository(db);
+    public ICategoriaRepository Categorias { get; } = new CategoriaRepository(db);
+    public IPainelRepository Painel { get; } = new PainelRepository(db);
+    public IConfiguracaoRepository Configuracoes { get; } = new ConfiguracaoRepository(db);
+
+    public Task SalvarAsync() => db.SaveChangesAsync();
+
+    public async Task ExecutarEmTransacaoAsync(Func<Task> acao)
+    {
+        await using var transacao = await db.Database.BeginTransactionAsync();
+        try
+        {
+            await acao();
+            await db.SaveChangesAsync();
+            await transacao.CommitAsync();
+        }
+        catch
+        {
+            await transacao.RollbackAsync();
+            throw;
+        }
+    }
+
+    public ValueTask DisposeAsync() => db.DisposeAsync();
+}
+
+public class UnitOfWorkFactory(IDbContextFactory<FinancasDbContext> fabrica) : IUnitOfWorkFactory
+{
+    public async Task<IUnitOfWork> CriarAsync() => new UnitOfWork(await fabrica.CreateDbContextAsync());
+}
