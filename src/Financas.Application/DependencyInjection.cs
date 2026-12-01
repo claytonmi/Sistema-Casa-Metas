@@ -1,4 +1,5 @@
 using Financas.Application.Lancamentos;
+using Financas.Application.Painel;
 using Financas.Application.Recorrencias;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,6 +12,8 @@ public static class DependencyInjection
         services.AddSingleton<LancamentoService>();
         services.AddSingleton<EdicaoService>();
         services.AddSingleton<RecorrenciaService>();
+        services.AddSingleton<ResumoService>();
+        services.AddSingleton<GraficosService>();
         return services;
     }
 }
