@@ -85,10 +85,13 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <!-- Habilitados na Tarefa 9 (pareamento e APK). -->
+            <ui:InfoBar Severity="Warning" Title="{Binding Familia.AvisoSincronizacao}" IsOpen="True" IsClosable="False"
+                        Margin="0,0,0,8" Visibility="{Binding Familia.TemAvisoSincronizacao, Converter={StaticResource BoolVis}}" />
             <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
-                <ui:Button Icon="{ui:SymbolIcon Phone24}" Content="Adicionar celular" IsEnabled="False" Margin="0,0,8,0" />
-                <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="Salvar APK" IsEnabled="False" />
+                <ui:Button Icon="{ui:SymbolIcon Phone24}" Content="Adicionar celular"
+                           Command="{Binding Familia.AdicionarCelularCommand}" Margin="0,0,8,0" />
+                <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="Salvar APK"
+                           Command="{Binding Familia.SalvarApkCommand}" />
             </StackPanel>
 
             <TextBlock Text="Tema" Style="{StaticResource TituloSecao}" />

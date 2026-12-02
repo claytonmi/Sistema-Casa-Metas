@@ -8,12 +8,14 @@
     <ProjectReference Include="..\Financas.Application\Financas.Application.csproj" />
     <ProjectReference Include="..\Financas.Infrastructure\Financas.Infrastructure.csproj" />
     <ProjectReference Include="..\Financas.Domain\Financas.Domain.csproj" />
+    <ProjectReference Include="..\Financas.Sync.Servidor\Financas.Sync.Servidor.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.2.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 

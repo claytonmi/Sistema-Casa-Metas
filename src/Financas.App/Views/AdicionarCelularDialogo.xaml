@@ -1,0 +1,49 @@
+<UserControl x:Class="Financas.App.Views.AdicionarCelularDialogo"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Width="440">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+    </UserControl.Resources>
+    <StackPanel>
+        <!-- Etapa 1: escolher o usuário -->
+        <StackPanel Visibility="{Binding EscolhendoUsuario, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="De quem é o celular?" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding Usuarios}" SelectedValuePath="Valor" DisplayMemberPath="Texto"
+                      SelectedValue="{Binding UsuarioId}" />
+            <TextBlock Text="{Binding MensagemErro}" Foreground="#D13438" TextWrapping="Wrap" Margin="0,12,0,0"
+                       Visibility="{Binding TemMensagemErro, Converter={StaticResource BoolVis}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <ui:Button Content="Cancelar" Command="{Binding FecharCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="Mostrar QR" Appearance="Primary" Command="{Binding MostrarQrCommand}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Etapa 2: QR + instruções -->
+        <StackPanel Visibility="{Binding MostrandoQr, Converter={StaticResource BoolVis}}">
+            <TextBlock Margin="0,0,0,8" TextWrapping="Wrap">
+                <Run Text="Celular de " /><Run Text="{Binding UsuarioNome, Mode=OneWay}" FontWeight="SemiBold" />
+            </TextBlock>
+            <Border Background="White" Padding="12" CornerRadius="8" HorizontalAlignment="Center" Margin="0,0,0,12">
+                <Image Source="{Binding Qr}" Width="280" Height="280" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+            </Border>
+            <ui:InfoBar Severity="Warning" Title="APK não incluído nesta instalação" IsOpen="True" IsClosable="False"
+                        Margin="0,0,0,8" Visibility="{Binding SemApk, Converter={StaticResource BoolVis}}" />
+            <ui:InfoBar Severity="Warning" Title="Rede local não encontrada"
+                        Message="Confira se o computador está conectado à mesma rede Wi-Fi do celular."
+                        IsOpen="True" IsClosable="False" Margin="0,0,0,8"
+                        Visibility="{Binding SemRede, Converter={StaticResource BoolVis}}" />
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
+                       Text="1. Aponte a câmera do celular para o QR e baixe o app." />
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
+                       Text="2. Instale (o Android vai pedir para permitir esta fonte uma vez)." />
+            <TextBlock TextWrapping="Wrap">
+                <Run Text="3. Abra o app, toque em " /><Run Text="Vincular" FontWeight="Bold" /><Run Text=" e leia este QR de novo." />
+            </TextBlock>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <ui:Button Content="Fechar" Command="{Binding FecharCommand}" />
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

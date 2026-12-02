@@ -50,6 +50,10 @@
                            Content="Personalizar painel" Command="{Binding PersonalizarCommand}" />
             </Grid>
 
+            <!-- Última sincronização de cada celular (só quando há celular vinculado) -->
+            <TextBlock Text="{Binding TextoCelulares}" Style="{StaticResource Secundario}" TextWrapping="Wrap"
+                       Margin="0,0,0,12" Visibility="{Binding TemCelulares, Converter={StaticResource BoolVis}}" />
+
             <!-- Alertas -->
             <ui:InfoBar Severity="Error" Title="Vencidas" Message="{Binding TextoVencidas}" IsOpen="True" IsClosable="False"
                         Margin="0,0,0,8" Visibility="{Binding TemVencidas, Converter={StaticResource BoolVis}}">

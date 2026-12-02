@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Financas.App.Infra;
 using Financas.Application;
 using Financas.Application.Usuarios;
 using Financas.Domain.Entidades;
+using Financas.Sync.Servidor;
 
 namespace Financas.App.ViewModels;
 
@@ -37,7 +39,8 @@ public sealed class DispositivoItem(Dispositivo d, string usuarioNome)
 /// <summary>Seção "Família" das Configurações: nome, usuários e celulares.</summary>
 public partial class FamiliaViewModel(
     FamiliaService familia, UsuarioService usuarios, DispositivoService dispositivos,
-    UsuarioSeletorViewModel seletor, IDialogos dialogos, Func<UsuarioFormularioViewModel> novoFormulario)
+    UsuarioSeletorViewModel seletor, IDialogos dialogos, Func<UsuarioFormularioViewModel> novoFormulario,
+    ServidorLocal servidor, IFonteApk apk, Func<AdicionarCelularViewModel> novoAdicionarCelular)
     : ObservableObject
 {
     public ObservableCollection<UsuarioItem> Usuarios { get; } = [];
@@ -45,6 +48,10 @@ public partial class FamiliaViewModel(
 
     [ObservableProperty] private string _nomeFamilia = "";
     public bool SemCelulares => Celulares.Count == 0;
+
+    /// <summary>"Sincronização indisponível: porta 47800 em uso" e afins; null quando o servidor está no ar.</summary>
+    public string? AvisoSincronizacao => servidor.Aviso;
+    public bool TemAvisoSincronizacao => servidor.Aviso is not null;
 
     public async Task CarregarAsync()
     {
@@ -63,6 +70,40 @@ public partial class FamiliaViewModel(
         Celulares.Clear();
         foreach (var d in lista) Celulares.Add(new DispositivoItem(d, nomes.GetValueOrDefault(d.UsuarioId, "")));
         OnPropertyChanged(nameof(SemCelulares));
+
+        OnPropertyChanged(nameof(AvisoSincronizacao));
+        OnPropertyChanged(nameof(TemAvisoSincronizacao));
+        AdicionarCelularCommand.NotifyCanExecuteChanged();
+        SalvarApkCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool PodeAdicionarCelular() => servidor.Ativo;
+
+    [RelayCommand(CanExecute = nameof(PodeAdicionarCelular))]
+    private Task AdicionarCelularAsync() => ExecutarAsync(async () =>
+    {
+        var vm = novoAdicionarCelular();
+        await vm.CarregarAsync();
+        if (await dialogos.MostrarAdicionarCelularAsync(vm)) await CarregarAsync();
+    });
+
+    private bool PodeSalvarApk() => apk.Caminho is not null;
+
+    [RelayCommand(CanExecute = nameof(PodeSalvarApk))]
+    private async Task SalvarApkAsync()
+    {
+        if (apk.Caminho is not { } origem) return;
+        var destino = dialogos.EscolherArquivoParaSalvar("Salvar APK", FonteApkLocal.NomeArquivo, "App Android (*.apk)|*.apk");
+        if (destino is null) return;
+        try
+        {
+            if (!string.Equals(Path.GetFullPath(destino), Path.GetFullPath(origem), StringComparison.OrdinalIgnoreCase))
+                await Task.Run(() => File.Copy(origem, destino, overwrite: true));
+        }
+        catch (Exception ex)
+        {
+            await dialogos.MostrarErroAsync($"Não foi possível salvar o APK: {ex.Message}");
+        }
     }
 
     [RelayCommand]

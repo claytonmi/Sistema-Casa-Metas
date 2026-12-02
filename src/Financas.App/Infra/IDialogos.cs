@@ -23,6 +23,8 @@ public interface IDialogos
     Task<bool> MostrarUsuarioAsync(UsuarioFormularioViewModel formulario);
     /// <summary>Abre o diálogo de configuração da família (primeira execução); true se configurada, false se o usuário saiu.</summary>
     Task<bool> MostrarConfigurarFamiliaAsync(ConfigurarFamiliaViewModel formulario);
+    /// <summary>Abre "Adicionar celular"; true se um celular foi vinculado. Fecha a janela de vínculo ao sair.</summary>
+    Task<bool> MostrarAdicionarCelularAsync(AdicionarCelularViewModel adicionar);
     /// <summary>Pergunta onde salvar um arquivo; null se cancelado.</summary>
     string? EscolherArquivoParaSalvar(string titulo, string nomeSugerido, string filtro);
 }

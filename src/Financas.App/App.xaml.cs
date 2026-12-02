@@ -11,6 +11,7 @@ using Financas.Application.Recorrencias;
 using Financas.Application.Usuarios;
 using Financas.Domain;
 using Financas.Infrastructure;
+using Financas.Sync.Servidor;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Wpf.Ui;
@@ -107,6 +108,10 @@ public partial class App : System.Windows.Application
                 }
                 await _host.Services.GetRequiredService<UsuarioSeletorViewModel>().CarregarAsync();
             }
+
+            // 8. Servidor de sincronização + descoberta: só com a família configurada (precisa do Id e da chave).
+            //    Não lança: porta ocupada vira aviso em Configurações → Família.
+            await _host.Services.GetRequiredService<ServidorLocal>().IniciarAsync();
         }
         catch (Exception ex)
         {
@@ -125,6 +130,10 @@ public partial class App : System.Windows.Application
         s.AddInfraestrutura(caminho, PapelBanco.Pc);
         s.AddAplicacao();
         s.AddSingleton<IRelogio, RelogioSistema>();
+        // O próprio servidor preenche VersaoAppDisponivel/TokenDownloadApp a partir de IFonteApk:
+        // não se registra IAppCelularDisponivel.
+        s.AddSingleton<IFonteApk, FonteApkLocal>();
+        s.AddSingleton<ServidorLocal>();
         s.AddSingleton<MesNavegavel>();
 
         s.AddSingleton<IContentDialogService, ContentDialogService>();
@@ -157,6 +166,8 @@ public partial class App : System.Windows.Application
         s.AddTransient<ConfigurarFamiliaViewModel>();
         s.AddTransient<UsuarioFormularioViewModel>();
         s.AddSingleton<Func<UsuarioFormularioViewModel>>(sp => () => sp.GetRequiredService<UsuarioFormularioViewModel>());
+        s.AddTransient<AdicionarCelularViewModel>();
+        s.AddSingleton<Func<AdicionarCelularViewModel>>(sp => () => sp.GetRequiredService<AdicionarCelularViewModel>());
     }
 
     private async void AoFalharSemTratamento(object sender, DispatcherUnhandledExceptionEventArgs e)
@@ -180,6 +191,9 @@ public partial class App : System.Windows.Application
     {
         if (_host is not null)
         {
+            // Fora da thread da interface (sem SynchronizationContext), para não travar esperando continuações nela.
+            try { Task.Run(() => _host.Services.GetRequiredService<ServidorLocal>().PararAsync()).Wait(TimeSpan.FromSeconds(3)); }
+            catch (Exception ex) { RegistroErros.Gravar(ex); }
             try { _host.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult(); }
             catch (Exception ex) { RegistroErros.Gravar(ex); }
             _host.Dispose();

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -10,6 +11,7 @@ using Financas.App.ViewModels.Graficos;
 using Financas.Application;
 using Financas.Domain;
 using Financas.Application.Painel;
+using Financas.Application.Usuarios;
 
 namespace Financas.App.ViewModels;
 
@@ -22,13 +24,17 @@ public partial class InicioViewModel : ObservableObject
     private readonly IDialogos _dialogos;
     private readonly INavegacao _navegacao;
     private readonly Func<PersonalizarPainelViewModel> _novoPersonalizar;
+    private readonly DispositivoService _dispositivos;
+    private readonly UsuarioService _usuarios;
     private int _versaoCarga;
 
     public InicioViewModel(
         ResumoService resumo, PainelService painel, GraficoViewModelFactory fabrica,
         MesNavegavel mes, IRelogio relogio, IDialogos dialogos, INavegacao navegacao,
-        Func<PersonalizarPainelViewModel> novoPersonalizar)
+        Func<PersonalizarPainelViewModel> novoPersonalizar, DispositivoService dispositivos, UsuarioService usuarios)
     {
+        _dispositivos = dispositivos;
+        _usuarios = usuarios;
         _resumo = resumo;
         _painel = painel;
         _fabrica = fabrica;
@@ -73,6 +79,13 @@ public partial class InicioViewModel : ObservableObject
     public bool TemAVencer => QtdAVencer > 0;
     public bool SemUltimos => Ultimos.Count == 0;
 
+    /// <summary>"Celulares: Clayton — hoje 19:42 · Esposa — nunca"; null sem celular vinculado (a linha some).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TemCelulares))]
+    private string? _textoCelulares;
+
+    public bool TemCelulares => TextoCelulares is not null;
+
     public string TextoVencidas =>
         $"{QtdVencidas} {(QtdVencidas == 1 ? "conta vencida" : "contas vencidas")}, total {TotalVencidas:C2}.";
 
@@ -92,6 +105,7 @@ public partial class InicioViewModel : ObservableObject
         var (ano, mes) = (Mes.Ano, Mes.Mes);
 
         var resumo = await _resumo.DoMesAsync(ano, mes);
+        var celulares = await MontarTextoCelularesAsync();
         var alertas = await _resumo.AlertasAsync();
         var preferencias = (await _painel.ObterAsync()).Where(p => p.Visivel).ToList();
         var cards = new List<GraficoCardViewModel>();
@@ -127,9 +141,46 @@ public partial class InicioViewModel : ObservableObject
         Ultimos.Clear();
         foreach (var l in resumo.Ultimos) Ultimos.Add(new LancamentoItem(l, hoje));
         OnPropertyChanged(nameof(SemUltimos));
+        TextoCelulares = celulares;
 
         Graficos.Clear();
         foreach (var c in cards) Graficos.Add(c);
+    }
+
+    /// <summary>
+    /// Um item por celular vinculado, com o nome do usuário (e o do aparelho quando o usuário tem mais de um) e a
+    /// última sincronização em hora local: "hoje 19:42", "ontem 08:10", "28/11/2026 21:00" ou "nunca".
+    /// </summary>
+    private async Task<string?> MontarTextoCelularesAsync()
+    {
+        var lista = await _dispositivos.TodosAsync();
+        if (lista.Count == 0) return null;
+
+        var nomes = (await _usuarios.TodosAsync(true)).ToDictionary(u => u.Id, u => u.Nome);
+        var porUsuario = lista.GroupBy(d => d.UsuarioId).ToDictionary(g => g.Key, g => g.Count());
+        var hoje = _relogio.Hoje;
+
+        var itens = lista
+            .OrderBy(d => nomes.GetValueOrDefault(d.UsuarioId, ""))
+            .ThenBy(d => d.VinculadoEm)
+            .Select(d =>
+            {
+                var nome = nomes.GetValueOrDefault(d.UsuarioId, "");
+                if (porUsuario[d.UsuarioId] > 1) nome += $" ({d.Nome})";
+                return $"{nome} — {QuandoSincronizou(d.UltimaSincronizacao, hoje)}";
+            });
+        return "Celulares: " + string.Join(" · ", itens);
+    }
+
+    private static string QuandoSincronizou(DateTime? utc, DateOnly hoje)
+    {
+        if (utc is not { } u) return "nunca";
+        var local = DateTime.SpecifyKind(u, DateTimeKind.Utc).ToLocalTime();
+        var dia = DateOnly.FromDateTime(local);
+        var hora = local.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (dia == hoje) return $"hoje {hora}";
+        if (dia == hoje.AddDays(-1)) return $"ontem {hora}";
+        return local.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
     }
 
     [RelayCommand]
