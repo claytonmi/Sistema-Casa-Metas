@@ -39,6 +39,25 @@ public static class PoliticaSincronizacao
 }
 
 /// <summary>
+/// Último resultado registrado na barra. Quem se junta a uma sincronização em andamento (o WorkManager durante a do
+/// app, por exemplo) recebe a mesma instância: <see cref="Registrar"/> devolve false para ela, e as telas não recarregam
+/// duas vezes pela mesma sincronização. Seguro entre threads.
+/// </summary>
+public sealed class UltimoResultado
+{
+    private ResultadoCelular? _valor;
+
+    public ResultadoCelular? Valor => Volatile.Read(ref _valor);
+
+    /// <summary>Guarda <paramref name="resultado"/>; false se ele já era o último registrado (mesma sincronização).</summary>
+    public bool Registrar(ResultadoCelular resultado)
+    {
+        ArgumentNullException.ThrowIfNull(resultado);
+        return !ReferenceEquals(Interlocked.Exchange(ref _valor, resultado), resultado);
+    }
+}
+
+/// <summary>
 /// Executa uma ação assíncrona uma vez por processo, fora da thread de quem chama: chamadas simultâneas (o app abrindo
 /// e o WorkManager) esperam a mesma execução; depois de um sucesso, as próximas voltam na hora; depois de uma falha, a
 /// próxima chamada tenta de novo.

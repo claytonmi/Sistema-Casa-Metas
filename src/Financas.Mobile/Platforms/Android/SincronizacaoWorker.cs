@@ -10,8 +10,9 @@ namespace Financas.Mobile;
 
 /// <summary>
 /// Sincronização em segundo plano (spec §14): WorkManager a cada ~15 min (o mínimo do Android), só em rede sem
-/// cobrança (Wi-Fi), sem notificação; o Android escolhe o momento (Doze, economia de bateria). Trabalho único: agendar
-/// de novo mantém o que já existe.
+/// cobrança (Wi-Fi), sem notificação; o Android escolhe o momento (Doze, economia de bateria). Trabalho único com a
+/// política Update (WorkManager 2.8+): agendar de novo aplica restrições e intervalo desta versão do app sem
+/// reiniciar a contagem do período (Keep ignoraria mudanças; Replace reiniciaria a cada abertura do app).
 /// </summary>
 public static class SegundoPlano
 {
@@ -31,7 +32,7 @@ public static class SegundoPlano
                 .SetConstraints(restricoes)
                 .Build();
             WorkManager.GetInstance(Android.App.Application.Context)
-                .EnqueueUniquePeriodicWork(NomeTrabalho, ExistingPeriodicWorkPolicy.Keep!, pedido);
+                .EnqueueUniquePeriodicWork(NomeTrabalho, ExistingPeriodicWorkPolicy.Update!, pedido);
         }
         catch (Exception ex)
         {

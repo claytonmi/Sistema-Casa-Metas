@@ -149,11 +149,25 @@ public class SegundoPlanoTests
         app.Rede.Segurar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var doApp = app.Sincronizador.SincronizarAsync();
         var emSegundoPlano = app.Sincronizador.SincronizarEmSegundoPlanoAsync();
-        await Task.Delay(1000); // o segundo plano lê o estado (fora desta thread) e encontra a do app em andamento
+        // O segundo plano lê o estado fora desta thread; espera (com limite) até ele receber a sincronização do app.
+        var limite = DateTime.UtcNow.AddSeconds(30);
+        while (app.Sincronizador.ChamadasCompartilhadas == 0)
+        {
+            Assert.True(DateTime.UtcNow < limite, "O segundo plano não se juntou à sincronização em andamento.");
+            Assert.False(emSegundoPlano.IsCompleted, "O segundo plano terminou sem esperar a sincronização do app.");
+            await Task.Delay(10);
+        }
         app.Rede.Segurar.SetResult();
 
         Assert.Same(await doApp, await emSegundoPlano);
         Assert.Equal(descobertas + 1, app.Rede.Descobertas);
+        Assert.Equal(1, app.Sincronizador.ChamadasCompartilhadas);
+
+        // O app e o WorkManager registram o mesmo resultado: só o primeiro atualiza a barra e recarrega as telas.
+        var ultimo = new UltimoResultado();
+        Assert.True(ultimo.Registrar(await doApp));
+        Assert.False(ultimo.Registrar((await emSegundoPlano)!));
+        Assert.Same(await doApp, ultimo.Valor);
     }
 
     [Fact]
@@ -167,6 +181,22 @@ public class SegundoPlanoTests
 
         Assert.Null(await app.Sincronizador.SincronizarEmSegundoPlanoAsync());
         Assert.Single(erros);
+    }
+
+    [Fact]
+    public void Ultimo_resultado_ignora_so_a_mesma_sincronizacao_registrada_de_novo()
+    {
+        var sync = new ResultadoSync(true, DateTime.UtcNow, false, null, null, null);
+        var a = new ResultadoCelular(sync, null);
+        var igualMasOutra = new ResultadoCelular(sync, null); // outra sincronização com o mesmo conteúdo
+        var ultimo = new UltimoResultado();
+
+        Assert.Null(ultimo.Valor);
+        Assert.True(ultimo.Registrar(a));
+        Assert.False(ultimo.Registrar(a));
+        Assert.True(ultimo.Registrar(igualMasOutra));
+        Assert.True(ultimo.Registrar(a));
+        Assert.Same(a, ultimo.Valor);
     }
 
     [Fact]

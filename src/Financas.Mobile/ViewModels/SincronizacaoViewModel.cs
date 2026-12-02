@@ -21,7 +21,7 @@ public partial class SincronizacaoViewModel : ObservableObject
     private readonly IRelogio _relogio;
     private readonly INavegacao _navegacao;
     private readonly VersaoApp _versao;
-    private ResultadoCelular? _ultimo;
+    private readonly UltimoResultado _ultimo = new();
     private Uri? _download;
     private AcaoBarra _acao;
     private int _geracaoBarra;
@@ -87,10 +87,13 @@ public partial class SincronizacaoViewModel : ObservableObject
         await RegistrarAsync(r);
     }
 
-    /// <summary>Guarda o resultado (inclusive o da primeira sincronização após vincular) e refaz a barra. Nunca lança.</summary>
+    /// <summary>
+    /// Guarda o resultado (inclusive o da primeira sincronização após vincular) e refaz a barra. O mesmo resultado
+    /// registrado de novo (o WorkManager que se juntou à sincronização do app) é ignorado. Nunca lança.
+    /// </summary>
     public async Task RegistrarAsync(ResultadoCelular resultado)
     {
-        _ultimo = resultado;
+        if (!_ultimo.Registrar(resultado)) return;
         await AtualizarAsync();
         try
         {
@@ -109,7 +112,7 @@ public partial class SincronizacaoViewModel : ObservableObject
         // chega à tela, para um "Sincronizando…" atrasado não ficar por cima do resultado.
         var geracao = Interlocked.Increment(ref _geracaoBarra);
         var sincronizando = _sincronizador.Sincronizando;
-        var ultimo = _ultimo;
+        var ultimo = _ultimo.Valor;
         BarraStatus barra;
         try
         {

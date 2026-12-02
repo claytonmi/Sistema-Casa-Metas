@@ -70,6 +70,11 @@ public sealed class SincronizadorCelular(
 
     public bool Sincronizando { get; private set; }
 
+    private int _compartilhadas;
+
+    /// <summary>Chamadas de <see cref="SincronizarAsync"/> que receberam uma sincronização já em andamento (diagnóstico e testes).</summary>
+    public int ChamadasCompartilhadas => Volatile.Read(ref _compartilhadas);
+
     /// <summary>Ao abrir o app: carimba as alterações locais com este dispositivo e lança como o usuário vinculado.</summary>
     public async Task<EstadoSincronizacao> CarregarAsync()
     {
@@ -177,7 +182,11 @@ public sealed class SincronizadorCelular(
         TaskCompletionSource<ResultadoCelular> tcs;
         lock (_trava)
         {
-            if (_emAndamento is { } t) return t;
+            if (_emAndamento is { } t)
+            {
+                Interlocked.Increment(ref _compartilhadas);
+                return t;
+            }
             tcs = new TaskCompletionSource<ResultadoCelular>(TaskCreationOptions.RunContinuationsAsynchronously);
             _emAndamento = tcs.Task;
         }
