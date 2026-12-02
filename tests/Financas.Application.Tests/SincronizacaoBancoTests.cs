@@ -17,7 +17,7 @@ public class SincronizacaoBancoTests
 
     private static async Task<Guid> CriarUnicoAsync(BancoTeste banco, string descricao = "Conta")
     {
-        var svc = new LancamentoService(banco.Fabrica, banco.Relogio);
+        var svc = new LancamentoService(banco.Fabrica, banco.Relogio, UsuarioAtualTeste.Criar(banco.Fabrica));
         return await svc.CriarAsync(new NovoLancamento(
             TipoLancamento.Despesa, descricao, 100m, await CategoriaDespesaAsync(banco), new DateOnly(2026, 12, 10), TipoRepeticao.Unico));
     }
@@ -66,7 +66,7 @@ public class SincronizacaoBancoTests
         var criada = await LerAsync(banco, id);
         Assert.Equal(0, criada.VersaoPagamento);
 
-        await new LancamentoService(banco.Fabrica, banco.Relogio).DarBaixaAsync(id, Hoje, 100m);
+        await new LancamentoService(banco.Fabrica, banco.Relogio, UsuarioAtualTeste.Criar(banco.Fabrica)).DarBaixaAsync(id, Hoje, 100m);
 
         var l = await LerAsync(banco, id);
         Assert.True(l.Versao > criada.Versao);
@@ -111,7 +111,7 @@ public class SincronizacaoBancoTests
         Assert.Equal(5, recebido.Versao);
         Assert.False(recebido.PendenteEnvio);
 
-        await new LancamentoService(banco.Fabrica, banco.Relogio).DarBaixaAsync(lancId, Hoje, 50m);
+        await new LancamentoService(banco.Fabrica, banco.Relogio, UsuarioAtualTeste.Criar(banco.Fabrica)).DarBaixaAsync(lancId, Hoje, 50m);
 
         var l = await LerAsync(banco, lancId);
         Assert.True(l.PendenteEnvio);
@@ -126,7 +126,7 @@ public class SincronizacaoBancoTests
     public async Task EditarGerada_DesmarcaGerado()
     {
         await using var banco = await BancoTeste.CriarAsync();
-        var svc = new LancamentoService(banco.Fabrica, banco.Relogio);
+        var svc = new LancamentoService(banco.Fabrica, banco.Relogio, UsuarioAtualTeste.Criar(banco.Fabrica));
         var primeiro = await svc.CriarAsync(new NovoLancamento(
             TipoLancamento.Despesa, "Aluguel", 1000m, await CategoriaDespesaAsync(banco), new DateOnly(2026, 12, 10), TipoRepeticao.FixoMensal));
         var recId = (await svc.ObterAsync(primeiro))!.RecorrenciaId!.Value;
@@ -196,7 +196,7 @@ public class SincronizacaoBancoTests
     public async Task Pc_MudarSoGeradoAteDaRegra_NaoContaComoAlteracao()
     {
         await using var banco = await BancoTeste.CriarAsync();
-        var svc = new LancamentoService(banco.Fabrica, banco.Relogio);
+        var svc = new LancamentoService(banco.Fabrica, banco.Relogio, UsuarioAtualTeste.Criar(banco.Fabrica));
         var primeiro = await svc.CriarAsync(new NovoLancamento(
             TipoLancamento.Despesa, "Aluguel", 1000m, await CategoriaDespesaAsync(banco), new DateOnly(2026, 12, 10), TipoRepeticao.FixoMensal));
         var recId = (await svc.ObterAsync(primeiro))!.RecorrenciaId!.Value;

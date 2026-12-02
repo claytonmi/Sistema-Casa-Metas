@@ -14,7 +14,7 @@ public class LancamentoServiceTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _banco = await BancoTeste.CriarAsync();
-        _svc = new LancamentoService(_banco.Fabrica, new RelogioFalso(Hoje));
+        _svc = new LancamentoService(_banco.Fabrica, new RelogioFalso(Hoje), UsuarioAtualTeste.Criar(_banco.Fabrica));
         await using var uow = await _banco.Fabrica.CriarAsync();
         var cats = await uow.Categorias.TodasAsync();
         _catDespesa = cats.First(c => c.Tipo == TipoLancamento.Despesa).Id;

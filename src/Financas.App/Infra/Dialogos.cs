@@ -107,6 +107,14 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
         MostrarModalAsync(formulario.Titulo, new CategoriaFormulario { DataContext = formulario },
             h => formulario.Concluido += h);
 
+    public Task<bool> MostrarUsuarioAsync(UsuarioFormularioViewModel formulario) =>
+        MostrarModalAsync(formulario.Titulo, new UsuarioFormulario { DataContext = formulario },
+            h => formulario.Concluido += h);
+
+    public Task<bool> MostrarConfigurarFamiliaAsync(ConfigurarFamiliaViewModel formulario) =>
+        MostrarModalAsync(formulario.Titulo, new ConfigurarFamiliaDialogo { DataContext = formulario },
+            h => formulario.Concluido += h);
+
     public string? EscolherArquivoParaSalvar(string titulo, string nomeSugerido, string filtro)
     {
         var dialogo = new Microsoft.Win32.SaveFileDialog

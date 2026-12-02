@@ -1,0 +1,21 @@
+<UserControl x:Class="Financas.App.Views.UsuarioFormulario"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Width="380">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+    </UserControl.Resources>
+    <StackPanel>
+        <TextBlock Text="Nome" Margin="0,0,0,4" />
+        <TextBox Text="{Binding Nome, UpdateSourceTrigger=PropertyChanged}" MaxLength="60" />
+
+        <TextBlock Text="{Binding MensagemErro}" Foreground="#D13438" TextWrapping="Wrap" Margin="0,12,0,0"
+                   Visibility="{Binding TemMensagemErro, Converter={StaticResource BoolVis}}" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <ui:Button Content="Cancelar" Command="{Binding CancelarCommand}" Margin="0,0,8,0" />
+            <ui:Button Content="Salvar" Appearance="Primary" Command="{Binding SalvarCommand}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

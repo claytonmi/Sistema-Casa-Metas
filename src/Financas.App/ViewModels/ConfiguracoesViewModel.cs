@@ -16,8 +16,10 @@ public partial class ConfiguracoesViewModel : ObservableObject
     private bool _carregando;
 
     public ConfiguracoesViewModel(
-        ConfiguracaoService configuracao, ITemaAplicador temaAplicador, IDialogos dialogos, CaminhoBanco caminho)
+        ConfiguracaoService configuracao, ITemaAplicador temaAplicador, IDialogos dialogos, CaminhoBanco caminho,
+        FamiliaViewModel familia)
     {
+        Familia = familia;
         _configuracao = configuracao;
         _temaAplicador = temaAplicador;
         _dialogos = dialogos;
@@ -32,6 +34,7 @@ public partial class ConfiguracoesViewModel : ObservableObject
         new(TemaApp.Escuro, "Escuro"),
     ];
 
+    public FamiliaViewModel Familia { get; }
     public string CaminhoBanco { get; }
     public string Versao { get; }
 
@@ -42,6 +45,7 @@ public partial class ConfiguracoesViewModel : ObservableObject
         _carregando = true;
         try { Tema = await _configuracao.ObterTemaAsync(); }
         finally { _carregando = false; }
+        await Familia.CarregarAsync();
     }
 
     /// <summary>Aplica na hora e persiste em seguida.</summary>

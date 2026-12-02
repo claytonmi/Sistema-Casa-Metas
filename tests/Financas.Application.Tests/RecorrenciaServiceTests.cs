@@ -19,7 +19,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
     {
         _banco = await BancoTeste.CriarAsync();
         _relogio = new RelogioFalso(new DateOnly(2026, 12, 1));
-        _lancamentos = new LancamentoService(_banco.Fabrica, _relogio);
+        _lancamentos = new LancamentoService(_banco.Fabrica, _relogio, UsuarioAtualTeste.Criar(_banco.Fabrica));
         _svc = new RecorrenciaService(_banco.Fabrica, _relogio);
         await using var uow = await _banco.Fabrica.CriarAsync();
         _cat = (await uow.Categorias.TodasAsync()).First(c => c.Tipo == TipoLancamento.Despesa).Id;

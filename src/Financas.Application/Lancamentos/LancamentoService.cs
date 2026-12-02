@@ -1,11 +1,12 @@
 using Financas.Application.Abstracoes;
+using Financas.Application.Usuarios;
 using Financas.Domain;
 using Financas.Domain.Entidades;
 using Financas.Domain.Regras;
 
 namespace Financas.Application.Lancamentos;
 
-public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
+public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio, IUsuarioAtual usuarioAtual)
 {
     /// <summary>
     /// Cria o lançamento (e, se houver repetição, a regra e as ocorrências). Retorna o Id do primeiro lançamento
@@ -30,7 +31,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 
         await using var uow = await fabrica.CriarAsync();
         await ValidarCategoriaAsync(uow, n.CategoriaId, n.Tipo);
-        var usuarioId = await UsuarioPadraoAsync(uow);
+        var usuarioId = usuarioAtual.UsuarioId;
 
         var observacao = NormalizarObservacao(n.Observacao);
         var itens = new List<Lancamento>();
@@ -101,14 +102,6 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         });
 
         return itens.Count == 0 ? Guid.Empty : itens.OrderBy(i => i.DataVencimento).First().Id;
-    }
-
-    /// <summary>Provisório até a Tarefa 4: o primeiro usuário ativo.</summary>
-    internal static async Task<Guid> UsuarioPadraoAsync(IUnitOfWork uow)
-    {
-        var usuarios = await uow.Usuarios.TodosAsync();
-        return usuarios.FirstOrDefault(u => u.Ativo)?.Id
-            ?? throw new RegraNegocioException("Nenhum usuário cadastrado.");
     }
 
     internal static string ValidarDescricao(string? descricao)

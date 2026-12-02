@@ -19,6 +19,10 @@ public interface IDialogos
     Task<bool> MostrarPersonalizarPainelAsync(PersonalizarPainelViewModel painel);
     /// <summary>Abre o formulário de categoria; true se foi salvo.</summary>
     Task<bool> MostrarCategoriaAsync(CategoriaFormularioViewModel formulario);
+    /// <summary>Abre o formulário de usuário; true se foi salvo.</summary>
+    Task<bool> MostrarUsuarioAsync(UsuarioFormularioViewModel formulario);
+    /// <summary>Abre o diálogo de configuração da família (primeira execução); true se configurada, false se o usuário saiu.</summary>
+    Task<bool> MostrarConfigurarFamiliaAsync(ConfigurarFamiliaViewModel formulario);
     /// <summary>Pergunta onde salvar um arquivo; null se cancelado.</summary>
     string? EscolherArquivoParaSalvar(string titulo, string nomeSugerido, string filtro);
 }

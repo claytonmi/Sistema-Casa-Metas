@@ -16,6 +16,13 @@
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/financas.ico" />
             </ui:TitleBar.Icon>
+            <ui:TitleBar.TrailingContent>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="Lançando como:" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.8" />
+                    <ComboBox Width="160" ItemsSource="{Binding Usuarios}" SelectedValuePath="Valor"
+                              DisplayMemberPath="Texto" SelectedValue="{Binding Selecionado}" />
+                </StackPanel>
+            </ui:TitleBar.TrailingContent>
         </ui:TitleBar>
 
         <ui:NavigationView x:Name="Navegacao" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed">

@@ -15,7 +15,7 @@ public class CategoriaServiceTests : IAsyncLifetime
     {
         _banco = await BancoTeste.CriarAsync();
         _svc = new CategoriaService(_banco.Fabrica);
-        _lanc = new LancamentoService(_banco.Fabrica, new RelogioFalso(new(2026, 12, 10)));
+        _lanc = new LancamentoService(_banco.Fabrica, new RelogioFalso(new(2026, 12, 10)), UsuarioAtualTeste.Criar(_banco.Fabrica));
     }
 
     public async Task DisposeAsync() => await _banco.DisposeAsync();

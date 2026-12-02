@@ -1,4 +1,5 @@
 using Financas.App.Infra;
+using Financas.App.ViewModels;
 using Financas.App.Views;
 using Wpf.Ui;
 using Wpf.Ui.Abstractions;
@@ -8,8 +9,10 @@ namespace Financas.App;
 
 public partial class MainWindow : FluentWindow
 {
-    public MainWindow(INavigationViewPageProvider provedorPaginas, IContentDialogService dialogos, NavegacaoShell navegacao)
+    public MainWindow(INavigationViewPageProvider provedorPaginas, IContentDialogService dialogos, NavegacaoShell navegacao,
+        UsuarioSeletorViewModel seletor)
     {
+        DataContext = seletor;
         InitializeComponent();
         navegacao.Definir(Navegacao);
         Navegacao.SetPageProviderService(provedorPaginas);

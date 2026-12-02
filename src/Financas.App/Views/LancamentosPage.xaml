@@ -90,6 +90,8 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
+                <DataGridTextColumn Header="Por" Binding="{Binding UsuarioNome}" Width="110" />
+
                 <DataGridTemplateColumn Header="Valor" Width="130">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>

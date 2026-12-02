@@ -3,6 +3,7 @@ using Financas.Application.Configuracoes;
 using Financas.Application.Lancamentos;
 using Financas.Application.Painel;
 using Financas.Application.Recorrencias;
+using Financas.Application.Usuarios;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Financas.Application;
@@ -19,6 +20,11 @@ public static class DependencyInjection
         services.AddSingleton<CategoriaService>();
         services.AddSingleton<PainelService>();
         services.AddSingleton<ConfiguracaoService>();
+        services.AddSingleton<FamiliaService>();
+        services.AddSingleton<UsuarioService>();
+        services.AddSingleton<UsuarioAtualService>();
+        services.AddSingleton<IUsuarioAtual>(sp => sp.GetRequiredService<UsuarioAtualService>());
+        services.AddSingleton<DispositivoService>();
         return services;
     }
 }

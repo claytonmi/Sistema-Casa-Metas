@@ -22,7 +22,7 @@ public class EdicaoServiceTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _banco = await BancoTeste.CriarAsync();
-        _lancamentos = new LancamentoService(_banco.Fabrica, new RelogioFalso(Hoje));
+        _lancamentos = new LancamentoService(_banco.Fabrica, new RelogioFalso(Hoje), UsuarioAtualTeste.Criar(_banco.Fabrica));
         _svc = new EdicaoService(_banco.Fabrica);
         await using var uow = await _banco.Fabrica.CriarAsync();
         var cats = await uow.Categorias.TodasAsync();

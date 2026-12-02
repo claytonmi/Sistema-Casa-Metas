@@ -20,7 +20,7 @@ public abstract class PainelTestesBase : IAsyncLifetime
     {
         Banco = await BancoTeste.CriarAsync();
         var relogio = new RelogioFalso(Hoje);
-        Lancamentos = new LancamentoService(Banco.Fabrica, relogio);
+        Lancamentos = new LancamentoService(Banco.Fabrica, relogio, UsuarioAtualTeste.Criar(Banco.Fabrica));
         Resumo = new ResumoService(Banco.Fabrica, relogio);
         Graficos = new GraficosService(Banco.Fabrica);
         await using (var uow = await Banco.Fabrica.CriarAsync())

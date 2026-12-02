@@ -8,6 +8,7 @@ using Financas.App.Views;
 using Financas.Application;
 using Financas.Application.Configuracoes;
 using Financas.Application.Recorrencias;
+using Financas.Application.Usuarios;
 using Financas.Domain;
 using Financas.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,6 +80,9 @@ public partial class App : System.Windows.Application
             // 4. Janela de recorrências
             await _host.Services.GetRequiredService<RecorrenciaService>().CompletarJanelaAsync();
 
+            // 4b. Usuário atual (precisa existir antes de qualquer lançamento)
+            await _host.Services.GetRequiredService<UsuarioSeletorViewModel>().CarregarAsync();
+
             // 5. Tema
             var tema = await _host.Services.GetRequiredService<ConfiguracaoService>().ObterTemaAsync();
             _host.Services.GetRequiredService<ITemaAplicador>().Aplicar(tema);
@@ -90,6 +94,19 @@ public partial class App : System.Windows.Application
             var janela = _host.Services.GetRequiredService<MainWindow>();
             janela.Show();
             _host.Services.GetRequiredService<ITemaAplicador>().Definir(janela);
+
+            // 7. Primeira execução: o diálogo cobre a janela; sem preenchê-lo o app não segue (Sair/Esc encerra o app).
+            if (!await _host.Services.GetRequiredService<FamiliaService>().EstaConfiguradaAsync())
+            {
+                var configurada = await _host.Services.GetRequiredService<IDialogos>()
+                    .MostrarConfigurarFamiliaAsync(_host.Services.GetRequiredService<ConfigurarFamiliaViewModel>());
+                if (!configurada)
+                {
+                    Shutdown();
+                    return;
+                }
+                await _host.Services.GetRequiredService<UsuarioSeletorViewModel>().CarregarAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -135,6 +152,11 @@ public partial class App : System.Windows.Application
         s.AddSingleton<Func<CategoriaFormularioViewModel>>(sp => () => sp.GetRequiredService<CategoriaFormularioViewModel>());
         s.AddSingleton<ConfiguracoesPage>();
         s.AddSingleton<ConfiguracoesViewModel>();
+        s.AddSingleton<FamiliaViewModel>();
+        s.AddSingleton<UsuarioSeletorViewModel>();
+        s.AddTransient<ConfigurarFamiliaViewModel>();
+        s.AddTransient<UsuarioFormularioViewModel>();
+        s.AddSingleton<Func<UsuarioFormularioViewModel>>(sp => () => sp.GetRequiredService<UsuarioFormularioViewModel>());
     }
 
     private async void AoFalharSemTratamento(object sender, DispatcherUnhandledExceptionEventArgs e)

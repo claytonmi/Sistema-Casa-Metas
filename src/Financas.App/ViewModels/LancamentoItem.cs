@@ -9,8 +9,9 @@ public sealed class LancamentoItem
 {
     private static readonly CultureInfo PtBr = new("pt-BR");
 
-    public LancamentoItem(Lancamento l, DateOnly hoje)
+    public LancamentoItem(Lancamento l, DateOnly hoje, string? usuarioNome = null)
     {
+        UsuarioNome = usuarioNome ?? "";
         Entidade = l;
         Id = l.Id;
         Tipo = l.Tipo;
@@ -42,6 +43,8 @@ public sealed class LancamentoItem
     public bool TemRecorrencia { get; }
     public bool EhFixoMensal { get; }
     public Guid? RecorrenciaId { get; }
+    /// <summary>Nome do usuário que lançou (coluna "Por").</summary>
+    public string UsuarioNome { get; }
     public string CategoriaNome { get; }
     public string CategoriaCor { get; }
     public bool Pago { get; }

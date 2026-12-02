@@ -4,6 +4,12 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       Title="Configurações">
     <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+        <Style x:Key="BotaoLinha" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+            <Setter Property="Appearance" Value="Transparent" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+        </Style>
         <Style x:Key="TituloSecao" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="FontSize" Value="16" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -14,6 +20,76 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24,16,24,16" MaxWidth="720" HorizontalAlignment="Left">
             <TextBlock Text="Configurações" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,16" />
+
+            <TextBlock Text="Família" Style="{StaticResource TituloSecao}" />
+            <TextBlock Text="Nome da família" Opacity="0.8" Margin="0,0,0,4" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                <TextBox Width="280" MaxLength="60" Text="{Binding Familia.NomeFamilia, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
+                <ui:Button Content="Salvar nome" Command="{Binding Familia.SalvarNomeCommand}" />
+            </StackPanel>
+
+            <Grid Margin="0,0,0,4">
+                <TextBlock Text="Usuários" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <ui:Button HorizontalAlignment="Right" Icon="{ui:SymbolIcon Add24}" Content="Adicionar usuário"
+                           Command="{Binding Familia.AdicionarUsuarioCommand}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Familia.Usuarios}" Margin="0,0,0,16">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,2,0,2" Opacity="{Binding Opacidade}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                                <TextBlock Text="{Binding Nome}" />
+                                <TextBlock Text="(inativo)" Margin="8,0,0,0" FontStyle="Italic"
+                                           Visibility="{Binding Inativo, Converter={StaticResource BoolVis}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <ui:Button Style="{StaticResource BotaoLinha}" Content="Renomear"
+                                           Command="{Binding DataContext.Familia.RenomearUsuarioCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                           CommandParameter="{Binding}" />
+                                <ui:Button Style="{StaticResource BotaoLinha}" Content="{Binding AcaoAtivarTexto}"
+                                           Command="{Binding DataContext.Familia.AlternarAtivoCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                           CommandParameter="{Binding}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="Celulares" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <TextBlock Text="Nenhum celular vinculado." Opacity="0.8" Margin="4,0,0,8"
+                       Visibility="{Binding Familia.SemCelulares, Converter={StaticResource BoolVis}}" />
+            <ItemsControl ItemsSource="{Binding Familia.Celulares}" Margin="0,0,0,8">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,2,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="4,0,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding UsuarioNome}" FontWeight="SemiBold" />
+                                    <TextBlock Text=" - " />
+                                    <TextBlock Text="{Binding Nome}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding UltimaSincronizacaoTexto}" Opacity="0.7" FontSize="12" />
+                            </StackPanel>
+                            <ui:Button Grid.Column="1" Style="{StaticResource BotaoLinha}" Content="Desvincular"
+                                       Command="{Binding DataContext.Familia.DesvincularCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                       CommandParameter="{Binding}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <!-- Habilitados na Tarefa 9 (pareamento e APK). -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
+                <ui:Button Icon="{ui:SymbolIcon Phone24}" Content="Adicionar celular" IsEnabled="False" Margin="0,0,8,0" />
+                <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}" Content="Salvar APK" IsEnabled="False" />
+            </StackPanel>
 
             <TextBlock Text="Tema" Style="{StaticResource TituloSecao}" />
             <ComboBox Width="200" HorizontalAlignment="Left" Margin="0,0,0,24" ItemsSource="{Binding Temas}"

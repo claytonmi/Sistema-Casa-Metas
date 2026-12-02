@@ -8,6 +8,7 @@ using Financas.App.Infra;
 using Financas.App.Mensagens;
 using Financas.Application;
 using Financas.Application.Categorias;
+using Financas.Application.Usuarios;
 using Financas.Application.Lancamentos;
 using Financas.Domain;
 
@@ -20,6 +21,7 @@ public partial class LancamentosViewModel : ObservableObject
     private readonly LancamentoService _lancamentos;
     private readonly EdicaoService _edicao;
     private readonly CategoriaService _categorias;
+    private readonly UsuarioService _usuarios;
     private readonly IRelogio _relogio;
     private readonly IDialogos _dialogos;
     private readonly Func<LancamentoFormularioViewModel> _novoFormulario;
@@ -30,13 +32,14 @@ public partial class LancamentosViewModel : ObservableObject
     private bool _fonteEspecial;
 
     public LancamentosViewModel(
-        LancamentoService lancamentos, EdicaoService edicao, CategoriaService categorias,
+        LancamentoService lancamentos, EdicaoService edicao, CategoriaService categorias, UsuarioService usuarios,
         MesNavegavel mes, IRelogio relogio, IDialogos dialogos,
         Func<LancamentoFormularioViewModel> novoFormulario, Func<DarBaixaViewModel> novaBaixa)
     {
         _lancamentos = lancamentos;
         _edicao = edicao;
         _categorias = categorias;
+        _usuarios = usuarios;
         Mes = mes;
         _relogio = relogio;
         _dialogos = dialogos;
@@ -131,11 +134,12 @@ public partial class LancamentosViewModel : ObservableObject
             _ => await _lancamentos.DoMesAsync(Mes.Ano, Mes.Mes),
         };
         var categorias = await _categorias.TodasAsync();
+        var nomes = (await _usuarios.TodosAsync(true)).ToDictionary(u => u.Id, u => u.Nome);
         if (versao != _versaoCarga) return;
 
         var hoje = _relogio.Hoje;
         _fonteEspecial = especial;
-        _todos = lista.Select(l => new LancamentoItem(l, hoje)).ToList();
+        _todos = lista.Select(l => new LancamentoItem(l, hoje, nomes.GetValueOrDefault(l.UsuarioId))).ToList();
 
         var opcoes = new List<Opcao<Guid>> { new(Guid.Empty, "Todas as categorias") };
         opcoes.AddRange(categorias
