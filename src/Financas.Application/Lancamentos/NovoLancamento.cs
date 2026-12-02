@@ -9,7 +9,7 @@ public record NovoLancamento(
     TipoLancamento Tipo,
     string Descricao,
     decimal Valor,
-    int CategoriaId,
+    Guid CategoriaId,
     DateOnly DataVencimento,
     TipoRepeticao Repeticao,
     DateOnly? DataFim = null,

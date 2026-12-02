@@ -6,4 +6,5 @@ namespace Financas.App.Infra;
 public sealed class RelogioSistema : IRelogio
 {
     public DateOnly Hoje => DateOnly.FromDateTime(DateTime.Now);
+    public DateTime AgoraUtc => DateTime.UtcNow;
 }

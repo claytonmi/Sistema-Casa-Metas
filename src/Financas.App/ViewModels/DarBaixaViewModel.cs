@@ -12,7 +12,7 @@ namespace Financas.App.ViewModels;
 public partial class DarBaixaViewModel(LancamentoService servico, IRelogio relogio) : ObservableObject
 {
     private static readonly CultureInfo PtBr = new("pt-BR");
-    private int _id;
+    private Guid _id;
 
     /// <summary>true = baixa gravada; false = cancelado.</summary>
     public event EventHandler<bool>? Concluido;

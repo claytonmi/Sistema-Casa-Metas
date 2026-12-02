@@ -18,7 +18,7 @@ public partial class CategoriaFormularioViewModel(CategoriaService categorias) :
         "#81C784", "#2E7D32", "#FFB74D", "#A1887F", "#1E88E5", "#00897B",
     ];
 
-    private int _id;
+    private Guid _id;
 
     /// <summary>true = salvo; false = cancelado.</summary>
     public event EventHandler<bool>? Concluido;

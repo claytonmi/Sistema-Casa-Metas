@@ -1,8 +1,7 @@
 namespace Financas.Domain.Entidades;
 
-public class Categoria
+public class Categoria : EntidadeSincronizavel
 {
-    public int Id { get; set; }
     public string Nome { get; set; } = "";
     public TipoLancamento Tipo { get; set; }
     /// <summary>Cor no formato #RRGGBB.</summary>

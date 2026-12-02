@@ -16,7 +16,7 @@ public class EdicaoServiceTests : IAsyncLifetime
     private BancoTeste _banco = null!;
     private LancamentoService _lancamentos = null!;
     private EdicaoService _svc = null!;
-    private int _catDespesa, _catDespesa2, _catRecebimento;
+    private Guid _catDespesa, _catDespesa2, _catRecebimento;
 
     public async Task InitializeAsync()
     {
@@ -36,7 +36,7 @@ public class EdicaoServiceTests : IAsyncLifetime
     private static DateOnly D(int ano, int mes, int dia) => new(ano, mes, dia);
 
     /// <summary>Cria o fixo mensal base, paga dez e jan e devolve o id da recorrência.</summary>
-    private async Task<int> CenarioBaseAsync()
+    private async Task<Guid> CenarioBaseAsync()
     {
         var id = await _lancamentos.CriarAsync(new NovoLancamento(
             TipoLancamento.Despesa, "Aluguel", 1000m, _catDespesa, D(2026, 12, 10), TipoRepeticao.FixoMensal));
@@ -47,25 +47,25 @@ public class EdicaoServiceTests : IAsyncLifetime
         return recId;
     }
 
-    private async Task<List<Lancamento>> ItensAsync(int recId)
+    private async Task<List<Lancamento>> ItensAsync(Guid recId)
     {
         await using var uow = await _banco.Fabrica.CriarAsync();
         return await uow.Lancamentos.DaRecorrenciaAsync(recId);
     }
 
-    private async Task<Recorrencia> RecAsync(int recId)
+    private async Task<Recorrencia> RecAsync(Guid recId)
     {
         await using var uow = await _banco.Fabrica.CriarAsync();
         return (await uow.Recorrencias.ObterAsync(recId))!;
     }
 
-    private async Task<Lancamento?> LancAsync(int id)
+    private async Task<Lancamento?> LancAsync(Guid id)
     {
         await using var uow = await _banco.Fabrica.CriarAsync();
         return await uow.Lancamentos.ObterAsync(id);
     }
 
-    private async Task<Lancamento> DoMesAsync(int recId, int ano, int mes)
+    private async Task<Lancamento> DoMesAsync(Guid recId, int ano, int mes)
         => (await ItensAsync(recId)).Single(i => i.DataVencimento.Year == ano && i.DataVencimento.Month == mes);
 
     private static void AssertPagoOriginal(Lancamento l)
@@ -513,7 +513,7 @@ public class EdicaoServiceTests : IAsyncLifetime
     }
 
     /// <summary>Lançamentos de regras criadas a partir de <paramref name="recId"/> (divisões em cadeia).</summary>
-    private async Task<List<Lancamento>> ItensDasNovasAsync(int recId)
+    private async Task<List<Lancamento>> ItensDasNovasAsync(Guid recId)
     {
         await using var uow = await _banco.Fabrica.CriarAsync();
         var d = D(2026, 12, 1);

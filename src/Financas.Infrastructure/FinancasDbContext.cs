@@ -11,6 +11,8 @@ public class FinancasDbContext(DbContextOptions<FinancasDbContext> options) : Db
     public DbSet<Recorrencia> Recorrencias => Set<Recorrencia>();
     public DbSet<PainelGrafico> Painel => Set<PainelGrafico>();
     public DbSet<Configuracao> Configuracoes => Set<Configuracao>();
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<Dispositivo> Dispositivos => Set<Dispositivo>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinancasDbContext).Assembly);

@@ -34,7 +34,7 @@ public class CategoriaServiceTests : IAsyncLifetime
     {
         var cat = (await _svc.TodasAsync()).First(c => c.Tipo == TipoLancamento.Despesa);
         await _lanc.CriarAsync(new NovoLancamento(TipoLancamento.Despesa, "Aluguel", 10m, cat.Id, new(2026, 12, 15), TipoRepeticao.FixoMensal));
-        int lancId;
+        Guid lancId;
         await using (var uow = await _banco.Fabrica.CriarAsync())
             lancId = (await uow.Lancamentos.DoPeriodoAsync(new(2026, 12, 1), new(2026, 12, 31))).First().Id;
         await new EdicaoService(_banco.Fabrica).ExcluirAsync(lancId, EscopoAlteracao.Todos);

@@ -68,11 +68,11 @@ public partial class LancamentosViewModel : ObservableObject
     ];
 
     /// <summary>Categorias do filtro; Valor 0 = todas.</summary>
-    [ObservableProperty] private IReadOnlyList<Opcao<int>> _categoriasFiltro = [new(0, "Todas as categorias")];
+    [ObservableProperty] private IReadOnlyList<Opcao<Guid>> _categoriasFiltro = [new(Guid.Empty, "Todas as categorias")];
 
     [ObservableProperty] private TipoFiltro _tipoFiltro = TipoFiltro.Todos;
     [ObservableProperty] private StatusFiltro _statusFiltro = StatusFiltro.Todos;
-    [ObservableProperty] private int _categoriaFiltro;
+    [ObservableProperty] private Guid _categoriaFiltro;
     [ObservableProperty] private string _busca = "";
 
     /// <summary>Mensagem informativa da última ação (ex.: pagos mantidos na exclusão em lote).</summary>
@@ -98,14 +98,14 @@ public partial class LancamentosViewModel : ObservableObject
     public bool EhAVencer => StatusFiltro == StatusFiltro.AVencer;
 
     private async void AoMudarFonte() => await CarregarAsync();
-    partial void OnCategoriaFiltroChanged(int value) => Reaplicar();
+    partial void OnCategoriaFiltroChanged(Guid value) => Reaplicar();
     partial void OnBuscaChanged(string value) => Reaplicar();
 
     /// <summary>Usado pelo clique nos alertas do Início: mostra só a situação pedida, limpando os demais filtros.</summary>
     public void AplicarFiltro(StatusFiltro filtro)
     {
         TipoFiltro = TipoFiltro.Todos;
-        CategoriaFiltro = 0;
+        CategoriaFiltro = Guid.Empty;
         Busca = "";
         StatusFiltro = filtro;
     }
@@ -137,13 +137,13 @@ public partial class LancamentosViewModel : ObservableObject
         _fonteEspecial = especial;
         _todos = lista.Select(l => new LancamentoItem(l, hoje)).ToList();
 
-        var opcoes = new List<Opcao<int>> { new(0, "Todas as categorias") };
+        var opcoes = new List<Opcao<Guid>> { new(Guid.Empty, "Todas as categorias") };
         opcoes.AddRange(categorias
             .OrderBy(c => c.Nome, StringComparer.CurrentCultureIgnoreCase)
-            .Select(c => new Opcao<int>(c.Id, c.Nome)));
+            .Select(c => new Opcao<Guid>(c.Id, c.Nome)));
         if (!opcoes.SequenceEqual(CategoriasFiltro))
         {
-            var selecionada = opcoes.Any(o => o.Valor == CategoriaFiltro) ? CategoriaFiltro : 0;
+            var selecionada = opcoes.Any(o => o.Valor == CategoriaFiltro) ? CategoriaFiltro : Guid.Empty;
             CategoriasFiltro = opcoes;
             CategoriaFiltro = selecionada;
             OnPropertyChanged(nameof(CategoriaFiltro));
@@ -170,7 +170,7 @@ public partial class LancamentosViewModel : ObservableObject
     {
         if (TipoFiltro == TipoFiltro.Recebimentos && i.Tipo != TipoLancamento.Recebimento) return false;
         if (TipoFiltro == TipoFiltro.Despesas && i.Tipo != TipoLancamento.Despesa) return false;
-        if (CategoriaFiltro != 0 && i.Entidade.CategoriaId != CategoriaFiltro) return false;
+        if (CategoriaFiltro != Guid.Empty && i.Entidade.CategoriaId != CategoriaFiltro) return false;
 
         var ok = StatusFiltro switch
         {

@@ -16,11 +16,13 @@ public static class SeedDados
             D("Contas", "#4DB6AC"), D("Assinaturas", "#7986CB"), D("Outros", "#A1887F"),
             R("Salário", "#2E7D32"), R("Freelance", "#00897B"), R("Rendimentos", "#1E88E5"),
             R("Outros", "#8D6E63"));
+        if (!await db.Usuarios.AnyAsync())
+            db.Usuarios.Add(new Usuario { Id = Guid.NewGuid(), Nome = "" }); // o nome é preenchido na primeira execução
         if (!await db.Painel.AnyAsync())
             db.Painel.AddRange(PainelPadrao.Criar());
         await db.SaveChangesAsync();
     }
 
-    private static Categoria D(string nome, string cor) => new() { Nome = nome, Cor = cor, Tipo = TipoLancamento.Despesa };
-    private static Categoria R(string nome, string cor) => new() { Nome = nome, Cor = cor, Tipo = TipoLancamento.Recebimento };
+    private static Categoria D(string nome, string cor) => new() { Id = Guid.NewGuid(), Nome = nome, Cor = cor, Tipo = TipoLancamento.Despesa };
+    private static Categoria R(string nome, string cor) => new() { Id = Guid.NewGuid(), Nome = nome, Cor = cor, Tipo = TipoLancamento.Recebimento };
 }

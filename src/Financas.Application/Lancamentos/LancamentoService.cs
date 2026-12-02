@@ -9,10 +9,10 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 {
     /// <summary>
     /// Cria o lançamento (e, se houver repetição, a regra e as ocorrências). Retorna o Id do primeiro lançamento
-    /// gerado, ou 0 quando nada foi gerado agora: um fixo mensal que começa a mais de 12 meses da data atual
+    /// gerado, ou <see cref="Guid.Empty"/> quando nada foi gerado agora: um fixo mensal que começa a mais de 12 meses da data atual
     /// cria só a regra, e <c>RecorrenciaService.CompletarJanelaAsync</c> gera as ocorrências quando entrarem na janela.
     /// </summary>
-    public async Task<int> CriarAsync(NovoLancamento n)
+    public async Task<Guid> CriarAsync(NovoLancamento n)
     {
         var descricao = ValidarDescricao(n.Descricao);
         var valor = ValidarValor(n.Valor);
@@ -30,6 +30,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 
         await using var uow = await fabrica.CriarAsync();
         await ValidarCategoriaAsync(uow, n.CategoriaId, n.Tipo);
+        var usuarioId = await UsuarioPadraoAsync(uow);
 
         var observacao = NormalizarObservacao(n.Observacao);
         var itens = new List<Lancamento>();
@@ -40,6 +41,8 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
             {
                 itens.Add(new Lancamento
                 {
+                    Id = Guid.NewGuid(),
+                    UsuarioId = usuarioId,
                     Tipo = n.Tipo,
                     Descricao = descricao,
                     Valor = valor,
@@ -53,6 +56,8 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                 var fixo = n.Repeticao == TipoRepeticao.FixoMensal;
                 var rec = new Recorrencia
                 {
+                    Id = Guid.NewGuid(),
+                    UsuarioId = usuarioId,
                     Tipo = fixo ? TipoRecorrencia.FixoMensal : TipoRecorrencia.Parcelado,
                     TipoLancamento = n.Tipo,
                     Descricao = descricao,
@@ -65,7 +70,6 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                     TotalParcelas = fixo ? null : n.TotalParcelas
                 };
                 uow.Recorrencias.Adicionar(rec);
-                await uow.SalvarAsync(); // gera rec.Id para a FK dos lançamentos
 
                 itens.AddRange(fixo
                     ? GeradorOcorrencias.GerarFixoMensal(rec, relogio.Hoje)
@@ -93,7 +97,15 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
             uow.Lancamentos.AdicionarVarios(itens);
         });
 
-        return itens.Count == 0 ? 0 : itens.OrderBy(i => i.DataVencimento).First().Id;
+        return itens.Count == 0 ? Guid.Empty : itens.OrderBy(i => i.DataVencimento).First().Id;
+    }
+
+    /// <summary>Provisório até a Tarefa 4: o primeiro usuário ativo.</summary>
+    internal static async Task<Guid> UsuarioPadraoAsync(IUnitOfWork uow)
+    {
+        var usuarios = await uow.Usuarios.TodosAsync();
+        return usuarios.FirstOrDefault(u => u.Ativo)?.Id
+            ?? throw new RegraNegocioException("Nenhum usuário cadastrado.");
     }
 
     internal static string ValidarDescricao(string? descricao)
@@ -119,14 +131,14 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
     /// quando é a <paramref name="categoriaAtualId"/> (o item já a usava antes da edição).
     /// </summary>
     internal static async Task ValidarCategoriaAsync(
-        IUnitOfWork uow, int categoriaId, TipoLancamento tipo, int? categoriaAtualId = null)
+        IUnitOfWork uow, Guid categoriaId, TipoLancamento tipo, Guid? categoriaAtualId = null)
     {
         var categoria = await uow.Categorias.ObterAsync(categoriaId);
         if (categoria is null || categoria.Tipo != tipo || (!categoria.Ativa && categoriaId != categoriaAtualId))
             throw new RegraNegocioException("Categoria inválida para este tipo de lançamento.");
     }
 
-    public async Task DarBaixaAsync(int id, DateOnly data, decimal valorPago)
+    public async Task DarBaixaAsync(Guid id, DateOnly data, decimal valorPago)
     {
         valorPago = Math.Round(valorPago, 2, MidpointRounding.AwayFromZero);
         if (valorPago <= 0) throw new RegraNegocioException("O valor pago deve ser maior que zero.");
@@ -140,7 +152,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         await uow.SalvarAsync();
     }
 
-    public async Task EstornarAsync(int id)
+    public async Task EstornarAsync(Guid id)
     {
         await using var uow = await fabrica.CriarAsync();
         var l = await uow.Lancamentos.ObterAsync(id) ?? throw new RegraNegocioException("Lançamento não encontrado.");
@@ -152,7 +164,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         await uow.SalvarAsync();
     }
 
-    public async Task<Lancamento?> ObterAsync(int id)
+    public async Task<Lancamento?> ObterAsync(Guid id)
     {
         await using var uow = await fabrica.CriarAsync();
         return await uow.Lancamentos.ObterAsync(id);

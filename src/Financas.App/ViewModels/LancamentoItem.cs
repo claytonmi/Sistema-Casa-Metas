@@ -32,7 +32,7 @@ public sealed class LancamentoItem
     }
 
     public Lancamento Entidade { get; }
-    public int Id { get; }
+    public Guid Id { get; }
     public TipoLancamento Tipo { get; }
     public DateOnly Vencimento { get; }
     public string VencimentoTexto => Vencimento.ToString("dd/MM/yyyy", PtBr);
@@ -41,7 +41,7 @@ public sealed class LancamentoItem
     public string? Parcela { get; }
     public bool TemRecorrencia { get; }
     public bool EhFixoMensal { get; }
-    public int? RecorrenciaId { get; }
+    public Guid? RecorrenciaId { get; }
     public string CategoriaNome { get; }
     public string CategoriaCor { get; }
     public bool Pago { get; }

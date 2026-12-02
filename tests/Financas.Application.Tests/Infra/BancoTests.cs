@@ -42,12 +42,13 @@ public class BancoTests
     public async Task Valor_IdaEVolta_PreservaCentavos()
     {
         await using var banco = await BancoTeste.CriarAsync();
-        int id1, id2;
+        Guid id1, id2;
         await using (var uow = await banco.Fabrica.CriarAsync())
         {
             var cat = (await uow.Categorias.TodasAsync()).First();
-            var a = Novo(cat.Id, 1234.56m);
-            var b = Novo(cat.Id, 0.01m);
+            var usuario = (await uow.Usuarios.TodosAsync()).First();
+            var a = Novo(cat.Id, usuario.Id, 1234.56m);
+            var b = Novo(cat.Id, usuario.Id, 0.01m);
             uow.Lancamentos.AdicionarVarios([a, b]);
             await uow.SalvarAsync();
             id1 = a.Id; id2 = b.Id;
@@ -125,8 +126,10 @@ public class BancoTests
         return (long)cmd.ExecuteScalar()! > 0;
     }
 
-    private static Lancamento Novo(int categoriaId, decimal valor) => new()
+    private static Lancamento Novo(Guid categoriaId, Guid usuarioId, decimal valor) => new()
     {
+        Id = Guid.NewGuid(),
+        UsuarioId = usuarioId,
         Tipo = TipoLancamento.Despesa,
         Descricao = "teste",
         Valor = valor,

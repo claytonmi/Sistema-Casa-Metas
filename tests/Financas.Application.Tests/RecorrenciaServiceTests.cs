@@ -11,7 +11,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
     private RelogioFalso _relogio = null!;
     private LancamentoService _lancamentos = null!;
     private RecorrenciaService _svc = null!;
-    private int _cat;
+    private Guid _cat;
 
     public async Task InitializeAsync()
     {
@@ -25,7 +25,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _banco.DisposeAsync();
 
-    private async Task<int> CriarFixoAsync(DateOnly? fim = null)
+    private async Task<Guid> CriarFixoAsync(DateOnly? fim = null)
     {
         var id = await _lancamentos.CriarAsync(new NovoLancamento(
             TipoLancamento.Despesa, "Aluguel", 1000m, _cat, new DateOnly(2026, 12, 10),
@@ -33,7 +33,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
         return (await _lancamentos.ObterAsync(id))!.RecorrenciaId!.Value;
     }
 
-    private async Task<List<DateOnly>> DatasAsync(int recId)
+    private async Task<List<DateOnly>> DatasAsync(Guid recId)
     {
         await using var uow = await _banco.Fabrica.CriarAsync();
         return (await uow.Lancamentos.DaRecorrenciaAsync(recId)).Select(l => l.DataVencimento).OrderBy(d => d).ToList();
@@ -86,7 +86,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
     {
         var id = await _lancamentos.CriarAsync(new NovoLancamento(
             TipoLancamento.Despesa, "Futuro", 100m, _cat, new DateOnly(2028, 6, 10), TipoRepeticao.FixoMensal));
-        Assert.Equal(0, id);
+        Assert.Equal(Guid.Empty, id);
 
         await using (var uow = await _banco.Fabrica.CriarAsync())
         {
@@ -105,7 +105,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
 
     // ---- Edição "este e os próximos" seguida de CompletarJanela (caminho principal de dados) ----
 
-    private async Task<(int rec, List<Financas.Domain.Entidades.Lancamento> itens)> BaseAsync()
+    private async Task<(Guid rec, List<Financas.Domain.Entidades.Lancamento> itens)> BaseAsync()
     {
         var recId = await CriarFixoAsync();
         await using var uow = await _banco.Fabrica.CriarAsync();
@@ -122,7 +122,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
             .OrderBy(l => l.DataVencimento).ToList();
     }
 
-    private async Task<(int antigaId, int novaId)> EditarMarcoAsync(List<Financas.Domain.Entidades.Lancamento> itens, int antigaId)
+    private async Task<(Guid antigaId, Guid novaId)> EditarMarcoAsync(List<Financas.Domain.Entidades.Lancamento> itens, Guid antigaId)
     {
         var marco = itens.Single(i => i.DataVencimento == new DateOnly(2027, 3, 10));
         await new EdicaoService(_banco.Fabrica).EditarAsync(marco.Id,

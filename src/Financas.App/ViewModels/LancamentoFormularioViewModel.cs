@@ -24,8 +24,8 @@ public partial class LancamentoFormularioViewModel(
         nameof(PodeSalvar), nameof(MensagemErro), nameof(TemMensagemErro), nameof(Salvando),
     ];
 
-    private int _id;
-    private int? _categoriaOriginalId;
+    private Guid _id;
+    private Guid? _categoriaOriginalId;
     private EscopoAlteracao _escopo = EscopoAlteracao.SoEste;
     private bool _preparando;
     private int _versaoCategorias;
@@ -59,7 +59,7 @@ public partial class LancamentoFormularioViewModel(
 
     [ObservableProperty] private string _descricao = "";
     [ObservableProperty] private string _valorTexto = "";
-    [ObservableProperty] private int? _categoriaId;
+    [ObservableProperty] private Guid? _categoriaId;
     [ObservableProperty] private DateTime? _vencimento;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsFixo), nameof(IsParcelado), nameof(MostraParcelas), nameof(MostraDataFim), nameof(RotuloValor))]

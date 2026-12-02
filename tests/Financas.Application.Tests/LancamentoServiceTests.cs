@@ -8,7 +8,7 @@ public class LancamentoServiceTests : IAsyncLifetime
 {
     private BancoTeste _banco = null!;
     private LancamentoService _svc = null!;
-    private int _catDespesa, _catRecebimento;
+    private Guid _catDespesa, _catRecebimento;
     private static readonly DateOnly Hoje = new(2026, 12, 1);
 
     public async Task InitializeAsync()

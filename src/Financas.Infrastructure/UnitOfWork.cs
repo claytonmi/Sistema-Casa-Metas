@@ -11,6 +11,8 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
     public ICategoriaRepository Categorias { get; } = new CategoriaRepository(db);
     public IPainelRepository Painel { get; } = new PainelRepository(db);
     public IConfiguracaoRepository Configuracoes { get; } = new ConfiguracaoRepository(db);
+    public IUsuarioRepository Usuarios { get; } = new UsuarioRepository(db);
+    public IDispositivoRepository Dispositivos { get; } = new DispositivoRepository(db);
 
     public Task SalvarAsync() => db.SaveChangesAsync();
 

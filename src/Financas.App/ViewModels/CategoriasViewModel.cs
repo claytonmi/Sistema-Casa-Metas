@@ -11,7 +11,7 @@ namespace Financas.App.ViewModels;
 
 public sealed class CategoriaItem(Categoria c)
 {
-    public int Id { get; } = c.Id;
+    public Guid Id { get; } = c.Id;
     public string Nome { get; } = c.Nome;
     public string Cor { get; } = c.Cor;
     public bool Ativa { get; } = c.Ativa;

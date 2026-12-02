@@ -20,3 +20,7 @@ public enum TipoGrafico
 public enum TamanhoGrafico { Metade, Inteiro }
 
 public enum EscopoAlteracao { SoEste, EsteEProximos, Todos }
+
+public enum IntencaoAlteracao { Normal, EdicaoEmLote, ExclusaoEmLote, Estorno, Exclusao }
+
+public enum PapelBanco { Pc, Celular }

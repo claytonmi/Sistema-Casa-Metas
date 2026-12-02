@@ -19,9 +19,14 @@ namespace Financas.Infrastructure.Migrations
 
             modelBuilder.Entity("Financas.Domain.Entidades.Categoria", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AlteradoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AlteradoPorDispositivo")
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("Ativa")
                         .HasColumnType("INTEGER");
@@ -31,17 +36,36 @@ namespace Financas.Infrastructure.Migrations
                         .HasMaxLength(9)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Excluido")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Gerado")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Intencao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Nome")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("PendenteEnvio")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Tipo")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("Versao")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Versao");
 
                     b.ToTable("Categorias");
                 });
@@ -61,14 +85,48 @@ namespace Financas.Infrastructure.Migrations
                     b.ToTable("Configuracoes");
                 });
 
-            modelBuilder.Entity("Financas.Domain.Entidades.Lancamento", b =>
+            modelBuilder.Entity("Financas.Domain.Entidades.Dispositivo", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Revogado")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("CategoriaId")
-                        .HasColumnType("INTEGER");
+                    b.Property<DateTime?>("UltimaSincronizacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("VinculadoEm")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("Dispositivos");
+                });
+
+            modelBuilder.Entity("Financas.Domain.Entidades.Lancamento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AlteradoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AlteradoPorDispositivo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CategoriaId")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateOnly?>("DataPagamento")
                         .HasColumnType("TEXT");
@@ -81,14 +139,28 @@ namespace Financas.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Excluido")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Gerado")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Intencao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("NumeroParcela")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Observacao")
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("RecorrenciaId")
+                    b.Property<bool>("PendenteEnvio")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("RecorrenciaId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -100,10 +172,19 @@ namespace Financas.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("Valor")
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("ValorPago")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Versao")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("VersaoPagamento")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
@@ -113,6 +194,10 @@ namespace Financas.Infrastructure.Migrations
                     b.HasIndex("DataVencimento");
 
                     b.HasIndex("RecorrenciaId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("Versao");
 
                     b.ToTable("Lancamentos");
                 });
@@ -146,12 +231,17 @@ namespace Financas.Infrastructure.Migrations
 
             modelBuilder.Entity("Financas.Domain.Entidades.Recorrencia", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
 
-                    b.Property<int>("CategoriaId")
-                        .HasColumnType("INTEGER");
+                    b.Property<DateTime>("AlteradoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AlteradoPorDispositivo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CategoriaId")
+                        .HasColumnType("TEXT");
 
                     b.Property<DateOnly?>("DataFim")
                         .HasColumnType("TEXT");
@@ -167,11 +257,25 @@ namespace Financas.Infrastructure.Migrations
                     b.Property<int>("DiaVencimento")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("Excluido")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Gerado")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateOnly?>("GeradoAte")
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("RecorrenciaOrigemId")
+                    b.Property<string>("Intencao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("PendenteEnvio")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("RecorrenciaOrigemId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Tipo")
                         .IsRequired()
@@ -186,14 +290,76 @@ namespace Financas.Infrastructure.Migrations
                     b.Property<int?>("TotalParcelas")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("Valor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Versao")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CategoriaId");
 
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("Versao");
+
                     b.ToTable("Recorrencias");
+                });
+
+            modelBuilder.Entity("Financas.Domain.Entidades.Usuario", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AlteradoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AlteradoPorDispositivo")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Excluido")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Gerado")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Intencao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("PendenteEnvio")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Versao")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Versao");
+
+                    b.ToTable("Usuarios");
+                });
+
+            modelBuilder.Entity("Financas.Domain.Entidades.Dispositivo", b =>
+                {
+                    b.HasOne("Financas.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Financas.Domain.Entidades.Lancamento", b =>
@@ -209,6 +375,12 @@ namespace Financas.Infrastructure.Migrations
                         .HasForeignKey("RecorrenciaId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Financas.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Categoria");
 
                     b.Navigation("Recorrencia");
@@ -219,6 +391,12 @@ namespace Financas.Infrastructure.Migrations
                     b.HasOne("Financas.Domain.Entidades.Categoria", null)
                         .WithMany()
                         .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Financas.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

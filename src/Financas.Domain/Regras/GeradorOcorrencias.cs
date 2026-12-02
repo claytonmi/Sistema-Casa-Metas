@@ -21,7 +21,7 @@ public static class GeradorOcorrencias
             var data = NoMes(m, r.DiaVencimento);
             if (r.DataFim is { } fim && data > fim) break;
 
-            itens.Add(Nova(r, data, r.Valor, null));
+            itens.Add(Nova(r, data, r.Valor, null, IdDeterministico.Ocorrencia(r.Id, data)));
         }
 
         if (itens.Count > 0)
@@ -42,7 +42,7 @@ public static class GeradorOcorrencias
         for (var k = parcelaAtual; k <= total; k++)
         {
             var valor = k == 1 ? baseParcela + diferenca : baseParcela;
-            itens.Add(Nova(r, NoMes(indiceAtual + (k - parcelaAtual), dia), valor, k));
+            itens.Add(Nova(r, NoMes(indiceAtual + (k - parcelaAtual), dia), valor, k, IdDeterministico.Parcela(r.Id, k)));
         }
 
         if (itens.Count > 0)
@@ -57,8 +57,11 @@ public static class GeradorOcorrencias
     public static decimal ValorBaseParcela(decimal valorTotal, int totalParcelas)
         => Math.Floor(valorTotal / totalParcelas * 100) / 100;
 
-    private static Lancamento Nova(Recorrencia r, DateOnly data, decimal valor, int? numeroParcela) => new()
+    private static Lancamento Nova(Recorrencia r, DateOnly data, decimal valor, int? numeroParcela, Guid id) => new()
     {
+        Id = id,
+        Gerado = true,
+        UsuarioId = r.UsuarioId,
         Tipo = r.TipoLancamento,
         Descricao = r.Descricao,
         Valor = valor,

@@ -7,7 +7,7 @@ namespace Financas.Infrastructure.Repositorios;
 
 internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepository
 {
-    public Task<Lancamento?> ObterAsync(int id) =>
+    public Task<Lancamento?> ObterAsync(Guid id) =>
         db.Lancamentos.Include(l => l.Categoria).FirstOrDefaultAsync(l => l.Id == id);
 
     public Task<List<Lancamento>> DoPeriodoAsync(DateOnly inicio, DateOnly fim) =>
@@ -16,7 +16,7 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
             .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
             .ToListAsync();
 
-    public Task<List<Lancamento>> DaRecorrenciaAsync(int recorrenciaId) =>
+    public Task<List<Lancamento>> DaRecorrenciaAsync(Guid recorrenciaId) =>
         db.Lancamentos.Where(l => l.RecorrenciaId == recorrenciaId)
             .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
             .ToListAsync();
@@ -27,7 +27,7 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
             .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
             .ToListAsync();
 
-    public Task<bool> ExisteComCategoriaAsync(int categoriaId) =>
+    public Task<bool> ExisteComCategoriaAsync(Guid categoriaId) =>
         db.Lancamentos.AnyAsync(l => l.CategoriaId == categoriaId);
 
     public void Adicionar(Lancamento l) => db.Lancamentos.Add(l);
@@ -37,14 +37,14 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
 
 internal class RecorrenciaRepository(FinancasDbContext db) : IRecorrenciaRepository
 {
-    public Task<Recorrencia?> ObterAsync(int id) => db.Recorrencias.FirstOrDefaultAsync(r => r.Id == id);
+    public Task<Recorrencia?> ObterAsync(Guid id) => db.Recorrencias.FirstOrDefaultAsync(r => r.Id == id);
 
     public Task<List<Recorrencia>> AtivasEmAsync(DateOnly data) =>
         db.Recorrencias
             .Where(r => r.Tipo == TipoRecorrencia.FixoMensal && (r.DataFim == null || r.DataFim >= data))
             .ToListAsync();
 
-    public Task<bool> ExisteComCategoriaAsync(int categoriaId) => db.Recorrencias.AnyAsync(r => r.CategoriaId == categoriaId);
+    public Task<bool> ExisteComCategoriaAsync(Guid categoriaId) => db.Recorrencias.AnyAsync(r => r.CategoriaId == categoriaId);
 
     public void Adicionar(Recorrencia r) => db.Recorrencias.Add(r);
 }
@@ -52,7 +52,7 @@ internal class RecorrenciaRepository(FinancasDbContext db) : IRecorrenciaReposit
 internal class CategoriaRepository(FinancasDbContext db) : ICategoriaRepository
 {
     public Task<List<Categoria>> TodasAsync() => db.Categorias.OrderBy(c => c.Id).ToListAsync();
-    public Task<Categoria?> ObterAsync(int id) => db.Categorias.FirstOrDefaultAsync(c => c.Id == id);
+    public Task<Categoria?> ObterAsync(Guid id) => db.Categorias.FirstOrDefaultAsync(c => c.Id == id);
     public void Adicionar(Categoria c) => db.Categorias.Add(c);
     public void Remover(Categoria c) => db.Categorias.Remove(c);
 }
@@ -79,4 +79,18 @@ internal class ConfiguracaoRepository(FinancasDbContext db) : IConfiguracaoRepos
         if (c is null) db.Configuracoes.Add(new Configuracao { Chave = chave, Valor = valor });
         else c.Valor = valor;
     }
+}
+
+internal class UsuarioRepository(FinancasDbContext db) : IUsuarioRepository
+{
+    public Task<List<Usuario>> TodosAsync() => db.Usuarios.OrderBy(u => u.Nome).ThenBy(u => u.Id).ToListAsync();
+    public Task<Usuario?> ObterAsync(Guid id) => db.Usuarios.FirstOrDefaultAsync(u => u.Id == id);
+    public void Adicionar(Usuario u) => db.Usuarios.Add(u);
+}
+
+internal class DispositivoRepository(FinancasDbContext db) : IDispositivoRepository
+{
+    public Task<List<Dispositivo>> TodosAsync() => db.Dispositivos.OrderBy(d => d.VinculadoEm).ThenBy(d => d.Id).ToListAsync();
+    public Task<Dispositivo?> ObterAsync(Guid id) => db.Dispositivos.FirstOrDefaultAsync(d => d.Id == id);
+    public void Adicionar(Dispositivo d) => db.Dispositivos.Add(d);
 }

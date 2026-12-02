@@ -41,7 +41,7 @@ public abstract class PainelTestesBase : IAsyncLifetime
 
     public async Task DisposeAsync() => await Banco.DisposeAsync();
 
-    protected async Task<int> Criar(TipoLancamento tipo, string desc, decimal valor, Categoria cat, DateOnly venc,
+    protected async Task<Guid> Criar(TipoLancamento tipo, string desc, decimal valor, Categoria cat, DateOnly venc,
         (DateOnly Data, decimal Valor)? pago = null, TipoRepeticao rep = TipoRepeticao.Unico)
     {
         var id = await Lancamentos.CriarAsync(new NovoLancamento(tipo, desc, valor, cat.Id, venc, rep));
