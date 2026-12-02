@@ -17,6 +17,8 @@ public interface INavegacao
     Task AbrirAsync(Func<Page> criar);
     /// <summary>Fecha a tela aberta por <see cref="AbrirAsync"/>, se ela ainda for a do topo.</summary>
     Task FecharAsync(Page pagina);
+    /// <summary>Troca para a aba Lançamentos (quem chama aplica o filtro antes).</summary>
+    Task IrParaLancamentosAsync();
 }
 
 public sealed class Navegacao(IServiceProvider servicos) : INavegacao
@@ -69,6 +71,11 @@ public sealed class Navegacao(IServiceProvider servicos) : INavegacao
     {
         // Só tira a página se ela ainda for a do topo da pilha da aba (o Voltar pode já tê-la fechado).
         if (pagina.Navigation.NavigationStack.LastOrDefault() == pagina) await pagina.Navigation.PopAsync();
+    });
+
+    public Task IrParaLancamentosAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+        if (Janela?.Page is AppShell shell) await shell.GoToAsync("//lancamentos");
     });
 
     /// <summary>Tira a tela "Sincronizando…" da raiz antiga, troca a raiz e a repõe se ainda estiver sincronizando.</summary>

@@ -175,6 +175,10 @@ public partial class LancamentosViewModel : ObservableObject
         await CarregarAsync();
     }
 
+    /// <summary>Usado pelos alertas do Início (Vencidos / A vencer) antes de trocar para esta aba. Nunca lança.</summary>
+    public Task AplicarFiltroAsync(FiltroLancamentos filtro) =>
+        FiltrarAsync(Filtros.FirstOrDefault(f => f.Filtro == filtro));
+
     // ---- Ações ----
 
     [RelayCommand]

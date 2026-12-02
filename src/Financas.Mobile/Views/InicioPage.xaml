@@ -2,11 +2,110 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:views="clr-namespace:Financas.Mobile.Views"
+             xmlns:vm="clr-namespace:Financas.Mobile.ViewModels"
+             xmlns:g="clr-namespace:Financas.Mobile.ViewModels.Graficos"
+             xmlns:cel="clr-namespace:Financas.Application.Sincronizacao.Celular;assembly=Financas.Application"
+             xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.Maui;assembly=LiveChartsCore.SkiaSharpView.Maui"
              x:Class="Financas.Mobile.Views.InicioPage"
+             x:DataType="vm:InicioViewModel"
              Title="Início">
-    <!-- Resumo do mês, alertas e gráficos: Tarefa 13. -->
-    <Grid RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,Auto,*">
         <views:BarraStatusView />
-        <Label Grid.Row="1" Text="Resumo do mês em breve." HorizontalOptions="Center" VerticalOptions="Center" />
+
+        <!-- ‹ mês › e Personalizar -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Padding="8,4">
+            <Button Text="‹" FontSize="22" Padding="12,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
+                    Command="{Binding MesAnteriorCommand}" SemanticProperties.Description="Mês anterior" />
+            <Label Grid.Column="1" Text="{Binding TituloMes}" FontSize="18" FontAttributes="Bold"
+                   HorizontalOptions="Center" VerticalOptions="Center" />
+            <Button Grid.Column="2" Text="›" FontSize="22" Padding="12,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
+                    Command="{Binding ProximoMesCommand}" SemanticProperties.Description="Próximo mês" />
+            <Button Grid.Column="3" Text="⚙" FontSize="20" Padding="12,0" Margin="8,0,0,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
+                    Command="{Binding PersonalizarCommand}" SemanticProperties.Description="Personalizar painel" />
+        </Grid>
+
+        <ScrollView Grid.Row="2">
+            <VerticalStackLayout Padding="12,0,12,16" Spacing="10">
+                <Label Text="{Binding Aviso}" IsVisible="{Binding TemAviso}" FontSize="13" FontAttributes="Bold" TextColor="#C77700" />
+
+                <!-- Cards: Recebido / Gasto / Saldo (realizado em destaque, previsto abaixo) -->
+                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Cards}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="cel:CardResumo">
+                            <Border Padding="14,10" StrokeThickness="1" StrokeShape="RoundRectangle 10"
+                                    Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                    <Label Text="{Binding Titulo}" VerticalOptions="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+                                    <Label Grid.Column="1" Text="{Binding RealizadoTexto}" FontSize="20" FontAttributes="Bold"
+                                           HorizontalTextAlignment="End">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding Negativo}" Value="True">
+                                                <Setter Property="TextColor" Value="#D13438" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                    <Label Grid.Row="1" Grid.Column="1" Text="{Binding PrevistoTexto}" FontSize="12"
+                                           HorizontalTextAlignment="End"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <!-- Alertas: "⚠ 2 vencidas · 3 a vencer"; cada parte abre Lançamentos com o filtro -->
+                <Border IsVisible="{Binding TemAlertas}" Padding="14,10" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light=#FFF4E5, Dark=#3D2A00}">
+                    <HorizontalStackLayout Spacing="6">
+                        <Label Text="⚠" FontSize="16" VerticalOptions="Center" TextColor="#C77700" />
+                        <Label Text="{Binding TextoVencidas}" IsVisible="{Binding TemVencidas}" FontAttributes="Bold" TextColor="#D13438"
+                               TextDecorations="Underline" VerticalOptions="Center" SemanticProperties.Hint="Abre os lançamentos vencidos">
+                            <Label.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding VerVencidasCommand}" />
+                            </Label.GestureRecognizers>
+                        </Label>
+                        <Label Text="·" IsVisible="{Binding TemSeparadorAlertas}" VerticalOptions="Center" />
+                        <Label Text="{Binding TextoAVencer}" IsVisible="{Binding TemAVencer}" FontAttributes="Bold" TextColor="#C77700"
+                               TextDecorations="Underline" VerticalOptions="Center" SemanticProperties.Hint="Abre os lançamentos a vencer">
+                            <Label.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding VerAVencerCommand}" />
+                            </Label.GestureRecognizers>
+                        </Label>
+                    </HorizontalStackLayout>
+                </Border>
+
+                <!-- Estado vazio no lugar dos gráficos -->
+                <Label Text="{Binding TextoEstado}" IsVisible="{Binding TemEstado}" Margin="8,16" HorizontalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+
+                <!-- Gráficos: todos com largura total (o tamanho Metade/Inteiro do Windows não se aplica) -->
+                <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Graficos}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="g:GraficoCelular">
+                            <Border Padding="10" StrokeThickness="1" StrokeShape="RoundRectangle 10"
+                                    Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                                <VerticalStackLayout Spacing="6">
+                                    <Label Text="{Binding Titulo}" FontAttributes="Bold" />
+                                    <Label Text="{Binding MensagemVazia}" IsVisible="{Binding Vazio}" Margin="0,12" HorizontalTextAlignment="Center"
+                                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                    <lvc:PieChart IsVisible="{Binding MostrarRosca}" HeightRequest="{Binding Altura}"
+                                                  Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
+                                                  LegendTextPaint="{Binding PincelTexto}" />
+                                    <lvc:CartesianChart IsVisible="{Binding MostrarCartesiano}" HeightRequest="{Binding Altura}"
+                                                        Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
+                                                        LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <ActivityIndicator Grid.Row="2" IsRunning="{Binding Carregando}" IsVisible="{Binding Carregando}"
+                           HorizontalOptions="Center" VerticalOptions="Start" Margin="0,24,0,0" />
     </Grid>
 </ContentPage>

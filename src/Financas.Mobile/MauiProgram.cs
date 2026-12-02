@@ -8,6 +8,9 @@ using Financas.Infrastructure.Sincronizacao;
 using Financas.Mobile.Infra;
 using Financas.Mobile.ViewModels;
 using Financas.Mobile.Views;
+using Financas.App.ViewModels.Graficos;
+using LiveChartsCore.SkiaSharpView.Maui;
+using SkiaSharp.Views.Maui.Controls.Hosting;
 using ZXing.Net.Maui.Controls;
 
 namespace Financas.Mobile;
@@ -28,6 +31,8 @@ public static class MauiProgram
         builder
             .UseMauiApp<App>()
             .UseBarcodeReader()
+            .UseSkiaSharp()
+            .UseLiveCharts()
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
@@ -65,6 +70,10 @@ public static class MauiProgram
         s.AddSingleton<SincronizacaoViewModel>();
         s.AddSingleton<ConsultaLancamentosCelular>();
         s.AddSingleton<LancamentosViewModel>();
+        s.AddSingleton<GraficoViewModelFactory>();
+        s.AddSingleton<InicioViewModel>();
+        s.AddTransient<PersonalizarPainelViewModel>();
+        s.AddSingleton<Func<PersonalizarPainelViewModel>>(sp => sp.GetRequiredService<PersonalizarPainelViewModel>);
         s.AddTransient<LancamentoFormularioViewModel>();
         s.AddTransient<DarBaixaViewModel>();
         s.AddSingleton<Func<LancamentoFormularioViewModel>>(sp => sp.GetRequiredService<LancamentoFormularioViewModel>);
