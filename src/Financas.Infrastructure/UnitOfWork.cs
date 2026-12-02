@@ -14,6 +14,12 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
     public IUsuarioRepository Usuarios { get; } = new UsuarioRepository(db);
     public IDispositivoRepository Dispositivos { get; } = new DispositivoRepository(db);
 
+    public bool AplicandoRemoto
+    {
+        get => db.AplicandoRemoto;
+        set => db.AplicandoRemoto = value;
+    }
+
     public Task SalvarAsync() => db.SaveChangesAsync();
 
     public async Task ExecutarEmTransacaoAsync(Func<Task> acao)

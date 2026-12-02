@@ -7,24 +7,37 @@ namespace Financas.Infrastructure.Repositorios;
 
 internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepository
 {
+    public Task<Lancamento?> ObterIncluindoExcluidosAsync(Guid id) =>
+        db.Lancamentos.IgnoreQueryFilters().FirstOrDefaultAsync(l => l.Id == id);
+
+    public Task<List<Lancamento>> AlteradosDesdeAsync(long versao) =>
+        db.Lancamentos.IgnoreQueryFilters().Where(l => l.Versao > versao).OrderBy(l => l.Versao).ToListAsync();
+
+    public async Task<HashSet<Guid>> IdsExistentesAsync(IEnumerable<Guid> ids)
+    {
+        var lista = ids.Distinct().ToList();
+        if (lista.Count == 0) return [];
+        return (await db.Lancamentos.IgnoreQueryFilters().Where(l => lista.Contains(l.Id)).Select(l => l.Id).ToListAsync()).ToHashSet();
+    }
+
     public Task<Lancamento?> ObterAsync(Guid id) =>
         db.Lancamentos.Include(l => l.Categoria).FirstOrDefaultAsync(l => l.Id == id);
 
     public Task<List<Lancamento>> DoPeriodoAsync(DateOnly inicio, DateOnly fim) =>
         db.Lancamentos.Include(l => l.Categoria).Include(l => l.Recorrencia)
             .Where(l => l.DataVencimento >= inicio && l.DataVencimento <= fim)
-            .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
+            .OrderBy(l => l.DataVencimento).ThenBy(l => l.Descricao).ThenBy(l => l.Id)
             .ToListAsync();
 
     public Task<List<Lancamento>> DaRecorrenciaAsync(Guid recorrenciaId) =>
         db.Lancamentos.Where(l => l.RecorrenciaId == recorrenciaId)
-            .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
+            .OrderBy(l => l.DataVencimento).ThenBy(l => l.Descricao).ThenBy(l => l.Id)
             .ToListAsync();
 
     public Task<List<Lancamento>> PendentesAteAsync(DateOnly data) =>
         db.Lancamentos.Include(l => l.Categoria).Include(l => l.Recorrencia)
             .Where(l => l.Status == StatusLancamento.Pendente && l.DataVencimento <= data)
-            .OrderBy(l => l.DataVencimento).ThenBy(l => l.Id)
+            .OrderBy(l => l.DataVencimento).ThenBy(l => l.Descricao).ThenBy(l => l.Id)
             .ToListAsync();
 
     public Task<bool> ExisteComCategoriaAsync(Guid categoriaId) =>
@@ -32,12 +45,15 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
 
     public void Adicionar(Lancamento l) => db.Lancamentos.Add(l);
     public void AdicionarVarios(IEnumerable<Lancamento> l) => db.Lancamentos.AddRange(l);
-    public void Remover(Lancamento l) => db.Lancamentos.Remove(l);
+    public void Remover(Lancamento l) => l.Excluido = true;
 }
 
 internal class RecorrenciaRepository(FinancasDbContext db) : IRecorrenciaRepository
 {
     public Task<Recorrencia?> ObterAsync(Guid id) => db.Recorrencias.FirstOrDefaultAsync(r => r.Id == id);
+    public Task<Recorrencia?> ObterIncluindoExcluidosAsync(Guid id) => db.Recorrencias.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id);
+    public Task<List<Recorrencia>> AlteradosDesdeAsync(long versao) =>
+        db.Recorrencias.IgnoreQueryFilters().Where(r => r.Versao > versao).OrderBy(r => r.Versao).ToListAsync();
 
     public Task<List<Recorrencia>> AtivasEmAsync(DateOnly data) =>
         db.Recorrencias
@@ -53,8 +69,11 @@ internal class CategoriaRepository(FinancasDbContext db) : ICategoriaRepository
 {
     public Task<List<Categoria>> TodasAsync() => db.Categorias.OrderBy(c => c.Id).ToListAsync();
     public Task<Categoria?> ObterAsync(Guid id) => db.Categorias.FirstOrDefaultAsync(c => c.Id == id);
+    public Task<Categoria?> ObterIncluindoExcluidosAsync(Guid id) => db.Categorias.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == id);
+    public Task<List<Categoria>> AlteradosDesdeAsync(long versao) =>
+        db.Categorias.IgnoreQueryFilters().Where(c => c.Versao > versao).OrderBy(c => c.Versao).ToListAsync();
     public void Adicionar(Categoria c) => db.Categorias.Add(c);
-    public void Remover(Categoria c) => db.Categorias.Remove(c);
+    public void Remover(Categoria c) => c.Excluido = true;
 }
 
 internal class PainelRepository(FinancasDbContext db) : IPainelRepository
@@ -85,6 +104,9 @@ internal class UsuarioRepository(FinancasDbContext db) : IUsuarioRepository
 {
     public Task<List<Usuario>> TodosAsync() => db.Usuarios.OrderBy(u => u.Nome).ThenBy(u => u.Id).ToListAsync();
     public Task<Usuario?> ObterAsync(Guid id) => db.Usuarios.FirstOrDefaultAsync(u => u.Id == id);
+    public Task<Usuario?> ObterIncluindoExcluidosAsync(Guid id) => db.Usuarios.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == id);
+    public Task<List<Usuario>> AlteradosDesdeAsync(long versao) =>
+        db.Usuarios.IgnoreQueryFilters().Where(u => u.Versao > versao).OrderBy(u => u.Versao).ToListAsync();
     public void Adicionar(Usuario u) => db.Usuarios.Add(u);
 }
 

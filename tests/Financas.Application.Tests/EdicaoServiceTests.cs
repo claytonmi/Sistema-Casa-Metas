@@ -3,6 +3,7 @@ using Financas.Application.Recorrencias;
 using Financas.Application.Tests.Infra;
 using Financas.Domain;
 using Financas.Domain.Entidades;
+using Financas.Domain.Regras;
 
 namespace Financas.Application.Tests;
 
@@ -160,7 +161,7 @@ public class EdicaoServiceTests : IAsyncLifetime
         Assert.Equal(1000m, daAntiga[2].Valor);
         Assert.Equal(StatusLancamento.Pendente, daAntiga[2].Status);
 
-        var novoRecId = (await LancAsync(mar.Id))!.RecorrenciaId!.Value;
+        var novoRecId = IdDeterministico.Divisao(recId, mar.DataVencimento);
         Assert.NotEqual(recId, novoRecId);
         var nova = await RecAsync(novoRecId);
         Assert.Equal(recId, nova.RecorrenciaOrigemId);
@@ -196,7 +197,7 @@ public class EdicaoServiceTests : IAsyncLifetime
         Assert.All(antigas, i => Assert.Equal(100m, i.Valor));
         Assert.Equal(D(2027, 3, 9), (await RecAsync(recId)).DataFim);
 
-        var novoRecId = (await LancAsync(quarta.Id))!.RecorrenciaId!.Value;
+        var novoRecId = IdDeterministico.Divisao(recId, quarta.DataVencimento);
         Assert.NotEqual(recId, novoRecId);
         var nova = await RecAsync(novoRecId);
         Assert.Equal(TipoRecorrencia.Parcelado, nova.Tipo);
@@ -484,8 +485,8 @@ public class EdicaoServiceTests : IAsyncLifetime
         await _svc.EditarAsync(mar.Id,
             new AlteracaoLancamento("Aluguel", 1000m, _catDespesa, D(2027, 3, 20), null), EscopoAlteracao.EsteEProximos);
 
-        Assert.Equal(D(2027, 3, 20), (await LancAsync(mar.Id))!.DataVencimento);
-        var novoRecId = (await LancAsync(mar.Id))!.RecorrenciaId!.Value;
+        var novoRecId = IdDeterministico.Divisao(recId, mar.DataVencimento);
+        Assert.Equal(D(2027, 3, 20), (await LancAsync(IdDeterministico.Ocorrencia(novoRecId, D(2027, 3, 20))))!.DataVencimento);
         Assert.Equal(20, (await RecAsync(novoRecId)).DiaVencimento);
         var novas = await ItensAsync(novoRecId);
         Assert.Equal(Enumerable.Range(3, 9).Select(m => D(2027, m, 20)), novas.Select(i => i.DataVencimento));
@@ -506,9 +507,12 @@ public class EdicaoServiceTests : IAsyncLifetime
         await _svc.EditarAsync(dez.Id,
             new AlteracaoLancamento("Aluguel", 1000m, _catDespesa, dez.DataVencimento, "pago"), escopo);
 
-        Assert.Equal("reajuste", (await LancAsync(mar.Id))!.Observacao);
+        var marFinal = escopo == EscopoAlteracao.Todos
+            ? mar.Id
+            : IdDeterministico.Ocorrencia(IdDeterministico.Divisao(recId, mar.DataVencimento), mar.DataVencimento);
+        Assert.Equal("reajuste", (await LancAsync(marFinal))!.Observacao);
         Assert.Null((await LancAsync(dez.Id))!.Observacao); // pago: lote não altera
-        var demais = (await ItensAsync(recId)).Concat(await ItensDasNovasAsync(recId)).Where(i => i.Id != mar.Id);
+        var demais = (await ItensAsync(recId)).Concat(await ItensDasNovasAsync(recId)).Where(i => i.Id != marFinal);
         Assert.All(demais, i => Assert.Null(i.Observacao));
     }
 
@@ -533,5 +537,116 @@ public class EdicaoServiceTests : IAsyncLifetime
 
         Assert.Equal(D(2027, 3, 31), (await RecAsync(recId)).DataFim);
         Assert.Equal(4, (await ItensAsync(recId)).Count);
+    }
+
+    private async Task<List<Lancamento>> ExcluidosAsync(Guid recId)
+    {
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        return (await uow.Lancamentos.AlteradosDesdeAsync(0)).Where(l => l.RecorrenciaId == recId && l.Excluido).ToList();
+    }
+
+    [Fact]
+    public async Task Estornar_GravaIntencaoEstorno()
+    {
+        var recId = await CenarioBaseAsync();
+        var dez = await DoMesAsync(recId, 2026, 12);
+        Assert.Equal(IntencaoAlteracao.Normal, (await LancAsync(dez.Id))!.Intencao); // baixa
+
+        await _lancamentos.EstornarAsync(dez.Id);
+
+        Assert.Equal(IntencaoAlteracao.Estorno, (await LancAsync(dez.Id))!.Intencao);
+    }
+
+    [Fact]
+    public async Task ExcluirSoEste_GravaIntencaoExclusao()
+    {
+        var recId = await CenarioBaseAsync();
+        var fev = await DoMesAsync(recId, 2027, 2);
+
+        await _svc.ExcluirAsync(fev.Id, EscopoAlteracao.SoEste);
+
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        var excluido = (await uow.Lancamentos.ObterIncluindoExcluidosAsync(fev.Id))!;
+        Assert.True(excluido.Excluido);
+        Assert.Equal(IntencaoAlteracao.Exclusao, excluido.Intencao);
+    }
+
+    [Fact]
+    public async Task EditarEmLote_GravaIntencaoEdicaoEmLoteNosAfetados()
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+
+        await _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1200m, _catDespesa, D(2027, 3, 15), null), EscopoAlteracao.Todos);
+
+        var itens = await ItensAsync(recId);
+        Assert.All(itens.Take(2), i => Assert.Equal(IntencaoAlteracao.Normal, i.Intencao)); // pagos: intocados
+        Assert.All(itens.Skip(2), i => Assert.Equal(IntencaoAlteracao.EdicaoEmLote, i.Intencao));
+    }
+
+    [Fact]
+    public async Task ExcluirEmLote_GravaIntencaoExclusaoEmLote()
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+
+        await _svc.ExcluirAsync(mar.Id, EscopoAlteracao.Todos);
+
+        var excluidos = await ExcluidosAsync(recId);
+        Assert.Equal(10, excluidos.Count);
+        Assert.All(excluidos, l => Assert.Equal(IntencaoAlteracao.ExclusaoEmLote, l.Intencao));
+        Assert.Equal(2, (await ItensAsync(recId)).Count); // os pagos continuam
+    }
+
+    [Fact]
+    public async Task EsteEProximos_NovaRegraTemIdDeDivisaoEOcorrenciasMovidasTemIdsDaNovaRegra()
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+
+        await _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1300m, _catDespesa, D(2027, 3, 20), "obs"), EscopoAlteracao.EsteEProximos);
+
+        var novaId = IdDeterministico.Divisao(recId, mar.DataVencimento);
+        var nova = await RecAsync(novaId);
+        Assert.Equal(recId, nova.RecorrenciaOrigemId);
+
+        var excluidos = await ExcluidosAsync(recId);
+        Assert.Equal(9, excluidos.Count); // mar..nov
+        Assert.All(excluidos, l => Assert.Equal(IntencaoAlteracao.ExclusaoEmLote, l.Intencao));
+
+        var novos = await ItensAsync(novaId);
+        Assert.Equal(9, novos.Count);
+        foreach (var l in novos)
+        {
+            Assert.Equal(IdDeterministico.Ocorrencia(novaId, l.DataVencimento), l.Id);
+            Assert.False(l.Gerado);
+            Assert.Equal(StatusLancamento.Pendente, l.Status);
+            Assert.Equal(20, l.DataVencimento.Day);
+            Assert.Equal(1300m, l.Valor);
+            Assert.Equal(IntencaoAlteracao.EdicaoEmLote, l.Intencao);
+            Assert.Equal(mar.UsuarioId, l.UsuarioId);
+        }
+        Assert.Equal("obs", novos[0].Observacao);
+        Assert.Null(novos[1].Observacao);
+        Assert.Equal(3, (await ItensAsync(recId)).Count); // dez, jan, fev
+    }
+
+    [Fact]
+    public async Task EsteEProximos_Parcelado_CopiasUsamIdDeParcelaDaNovaRegra()
+    {
+        var id = await _lancamentos.CriarAsync(new NovoLancamento(
+            TipoLancamento.Despesa, "TV", 1000m, _catDespesa, D(2026, 12, 10), TipoRepeticao.Parcelado, TotalParcelas: 10));
+        var recId = (await LancAsync(id))!.RecorrenciaId!.Value;
+        var quarta = (await ItensAsync(recId)).Single(i => i.NumeroParcela == 4);
+
+        await _svc.EditarAsync(quarta.Id,
+            new AlteracaoLancamento("TV", 150m, _catDespesa, quarta.DataVencimento, null), EscopoAlteracao.EsteEProximos);
+
+        var novaId = IdDeterministico.Divisao(recId, quarta.DataVencimento);
+        var novos = await ItensAsync(novaId);
+        Assert.Equal(7, novos.Count);
+        Assert.All(novos, l => Assert.Equal(IdDeterministico.Parcela(novaId, l.NumeroParcela!.Value), l.Id));
     }
 }

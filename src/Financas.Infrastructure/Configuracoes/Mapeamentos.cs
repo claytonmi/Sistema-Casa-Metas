@@ -103,5 +103,6 @@ internal static class SincronizacaoConfigExtensoes
     {
         b.Property(x => x.Intencao).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(x => x.Versao);
+        b.HasQueryFilter(x => !x.Excluido);
     }
 }

@@ -14,6 +14,9 @@ public class FinancasDbContext(DbContextOptions<FinancasDbContext> options) : Db
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Dispositivo> Dispositivos => Set<Dispositivo>();
 
+    /// <summary>Quando verdadeiro, o interceptor preserva os carimbos recebidos de outro dispositivo.</summary>
+    public bool AplicandoRemoto { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FinancasDbContext).Assembly);
 

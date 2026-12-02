@@ -1,8 +1,9 @@
+using Financas.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace Financas.Infrastructure;
 
-public class DbInicializador(string caminhoBanco)
+public class DbInicializador(string caminhoBanco, PapelBanco papel)
 {
     public async Task InicializarAsync()
     {
@@ -27,7 +28,7 @@ public class DbInicializador(string caminhoBanco)
 
             await db.Database.MigrateAsync();
 
-            await SeedDados.AplicarAsync(db);
+            await SeedDados.AplicarAsync(db, papel);
         }
         catch (Exception ex)
         {

@@ -94,6 +94,9 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                 primeiro.ValorPago = primeiro.Valor;
             }
 
+            // Ids determinísticos: o que já existe (inclusive excluído) não é recriado.
+            var existentes = await uow.Lancamentos.IdsExistentesAsync(itens.Select(i => i.Id));
+            itens.RemoveAll(i => existentes.Contains(i.Id));
             uow.Lancamentos.AdicionarVarios(itens);
         });
 
@@ -146,6 +149,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         var l = await uow.Lancamentos.ObterAsync(id) ?? throw new RegraNegocioException("Lançamento não encontrado.");
         if (l.Status == StatusLancamento.Pago) throw new RegraNegocioException("Este lançamento já está pago.");
 
+        l.Intencao = IntencaoAlteracao.Normal;
         l.Status = StatusLancamento.Pago;
         l.DataPagamento = data;
         l.ValorPago = valorPago;
@@ -158,6 +162,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         var l = await uow.Lancamentos.ObterAsync(id) ?? throw new RegraNegocioException("Lançamento não encontrado.");
         if (l.Status != StatusLancamento.Pago) throw new RegraNegocioException("Este lançamento não está pago.");
 
+        l.Intencao = IntencaoAlteracao.Estorno;
         l.Status = StatusLancamento.Pendente;
         l.DataPagamento = null;
         l.ValorPago = null;

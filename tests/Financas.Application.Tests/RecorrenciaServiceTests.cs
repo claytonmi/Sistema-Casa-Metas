@@ -2,6 +2,8 @@ using Financas.Application.Lancamentos;
 using Financas.Application.Recorrencias;
 using Financas.Application.Tests.Infra;
 using Financas.Domain;
+using Financas.Domain.Entidades;
+using Financas.Domain.Regras;
 
 namespace Financas.Application.Tests;
 
@@ -127,7 +129,7 @@ public class RecorrenciaServiceTests : IAsyncLifetime
         var marco = itens.Single(i => i.DataVencimento == new DateOnly(2027, 3, 10));
         await new EdicaoService(_banco.Fabrica).EditarAsync(marco.Id,
             new AlteracaoLancamento("Aluguel", 1300m, _cat, new DateOnly(2027, 3, 20), null), EscopoAlteracao.EsteEProximos);
-        var novaId = (await _lancamentos.ObterAsync(marco.Id))!.RecorrenciaId!.Value;
+        var novaId = IdDeterministico.Divisao(antigaId, marco.DataVencimento);
         return (antigaId, novaId);
     }
 
@@ -191,5 +193,47 @@ public class RecorrenciaServiceTests : IAsyncLifetime
         var junho = todos.Single(l => l.DataVencimento.Month == 6 && l.DataVencimento.Year == 2027);
         Assert.Equal(nova, junho.RecorrenciaId);
         Assert.Equal(1300m, junho.Valor);
+    }
+
+    private async Task ZerarGeradoAteAsync(Guid recId)
+    {
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        (await uow.Recorrencias.ObterAsync(recId))!.GeradoAte = null;
+        await uow.SalvarAsync();
+    }
+
+    [Fact]
+    public async Task CompletarJanela_NaoRecriaOcorrenciaExcluida()
+    {
+        var recId = await CriarFixoAsync();
+        var marco = (await TodosAsync()).Single(l => l.DataVencimento == new DateOnly(2027, 3, 10));
+        await new EdicaoService(_banco.Fabrica).ExcluirAsync(marco.Id, EscopoAlteracao.SoEste);
+        await ZerarGeradoAteAsync(recId); // como num celular que recebeu a regra
+
+        await _svc.CompletarJanelaAsync();
+
+        Assert.DoesNotContain(await DatasAsync(recId), d => d == new DateOnly(2027, 3, 10));
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        var comIdDeMarco = (await uow.Lancamentos.AlteradosDesdeAsync(0)).Where(l => l.Id == marco.Id).ToList();
+        Assert.Single(comIdDeMarco);
+        Assert.True(comIdDeMarco[0].Excluido);
+    }
+
+    [Fact]
+    public async Task OcorrenciaMovidaDeMes_NaoReapareceNaGeracao()
+    {
+        var recId = await CriarFixoAsync();
+        var marco = (await TodosAsync()).Single(l => l.DataVencimento == new DateOnly(2027, 3, 10));
+        await new EdicaoService(_banco.Fabrica).EditarAsync(marco.Id,
+            new AlteracaoLancamento("Aluguel", 1000m, _cat, new DateOnly(2027, 4, 10), null), EscopoAlteracao.SoEste);
+        await ZerarGeradoAteAsync(recId);
+
+        await _svc.CompletarJanelaAsync();
+
+        var abril = (await TodosAsync()).Where(l => l.DataVencimento.Year == 2027 && l.DataVencimento.Month == 4).ToList();
+        Assert.Equal(2, abril.Count);
+        Assert.Contains(abril, l => l.Id == marco.Id); // o de março, agora em abril
+        Assert.Contains(abril, l => l.Id == IdDeterministico.Ocorrencia(recId, new DateOnly(2027, 4, 10)));
+        Assert.DoesNotContain(await TodosAsync(), l => l.DataVencimento.Month == 3 && l.DataVencimento.Year == 2027);
     }
 }

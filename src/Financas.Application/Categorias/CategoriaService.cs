@@ -47,6 +47,7 @@ public partial class CategoriaService(IUnitOfWorkFactory fabrica)
         GarantirUnico(await uow.Categorias.TodasAsync(), nome, c.Tipo, id);
         c.Nome = nome;
         c.Cor = cor;
+        c.Intencao = IntencaoAlteracao.Normal;
         await uow.SalvarAsync();
     }
 
@@ -55,6 +56,7 @@ public partial class CategoriaService(IUnitOfWorkFactory fabrica)
         await using var uow = await fabrica.CriarAsync();
         var c = await uow.Categorias.ObterAsync(id) ?? throw new RegraNegocioException("Categoria não encontrada.");
         c.Ativa = ativa;
+        c.Intencao = IntencaoAlteracao.Normal;
         await uow.SalvarAsync();
     }
 
@@ -64,6 +66,7 @@ public partial class CategoriaService(IUnitOfWorkFactory fabrica)
         var c = await uow.Categorias.ObterAsync(id) ?? throw new RegraNegocioException("Categoria não encontrada.");
         if (await uow.Lancamentos.ExisteComCategoriaAsync(id) || await uow.Recorrencias.ExisteComCategoriaAsync(id))
             throw new RegraNegocioException(MensagemEmUso);
+        c.Intencao = IntencaoAlteracao.Exclusao;
         uow.Categorias.Remover(c);
         await uow.SalvarAsync();
     }

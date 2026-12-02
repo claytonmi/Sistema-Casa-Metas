@@ -31,7 +31,7 @@ public class BancoTests
     public async Task Inicializar_DuasVezes_NaoDuplicaSeed()
     {
         await using var banco = await BancoTeste.CriarAsync();
-        await new DbInicializador(banco.Caminho).InicializarAsync();
+        await new DbInicializador(banco.Caminho, PapelBanco.Pc).InicializarAsync();
 
         await using var uow = await banco.Fabrica.CriarAsync();
         Assert.Equal(13, (await uow.Categorias.TodasAsync()).Count);
@@ -71,7 +71,7 @@ public class BancoTests
             cmd.ExecuteNonQuery();
         }
 
-        await new DbInicializador(banco.Caminho).InicializarAsync();
+        await new DbInicializador(banco.Caminho, PapelBanco.Pc).InicializarAsync();
 
         var backup = Assert.Single(Directory.GetFiles(banco.Pasta, "financas.db.bak-*"));
         Assert.True(TabelaExiste(backup, "x"));
@@ -79,7 +79,7 @@ public class BancoTests
         Assert.True(TabelaExiste(banco.Caminho, "Categorias"));
 
         // Segunda inicialização: sem migrations pendentes, não cria novo backup.
-        await new DbInicializador(banco.Caminho).InicializarAsync();
+        await new DbInicializador(banco.Caminho, PapelBanco.Pc).InicializarAsync();
         Assert.Single(Directory.GetFiles(banco.Pasta, "financas.db.bak-*"));
 
         await banco.InicializarAsync();
@@ -93,7 +93,7 @@ public class BancoTests
         await using var banco = await BancoTeste.CriarAsync(inicializar: false);
         await File.WriteAllTextAsync(banco.Caminho, "lixo");
 
-        var ex = await Assert.ThrowsAsync<FalhaBancoException>(() => new DbInicializador(banco.Caminho).InicializarAsync());
+        var ex = await Assert.ThrowsAsync<FalhaBancoException>(() => new DbInicializador(banco.Caminho, PapelBanco.Pc).InicializarAsync());
 
         Assert.Equal(banco.Caminho, ex.Caminho);
         Assert.Equal("lixo", await File.ReadAllTextAsync(banco.Caminho));
@@ -109,7 +109,7 @@ public class BancoTests
             await uow.SalvarAsync();
         }
 
-        await new DbInicializador(banco.Caminho).InicializarAsync();
+        await new DbInicializador(banco.Caminho, PapelBanco.Pc).InicializarAsync();
 
         await using var uow2 = await banco.Fabrica.CriarAsync();
         Assert.Equal(7, (await uow2.Painel.TodosAsync()).Count);
