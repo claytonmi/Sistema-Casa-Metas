@@ -20,10 +20,14 @@ public sealed class TransporteMemoria(ServicoSincronizacaoPc pc) : ITransporteSi
     /// <summary>O PC processa, mas a resposta se perde antes de chegar ao celular.</summary>
     public bool PerderProximaResposta { get; set; }
     public bool Desligado { get; set; }
+    public int Chamadas { get; private set; }
+    /// <summary>Número da chamada (1, 2, ...) em que o PC "some" antes de receber o pedido.</summary>
+    public int? FalharNaChamada { get; set; }
 
     public async Task<RespostaSync> SincronizarAsync(PedidoSync p, CancellationToken ct)
     {
-        if (Desligado) throw new PcNaoEncontradoException("Sem resposta do computador.");
+        Chamadas++;
+        if (Desligado || Chamadas == FalharNaChamada) throw new PcNaoEncontradoException("Sem resposta do computador.");
         var pedido = Clonar(p);
         Pedidos.Add(pedido);
         var r = await pc.ProcessarAsync(pedido);
@@ -129,7 +133,7 @@ public sealed class Cenario : IAsyncDisposable
         var cel = new Celular
         {
             Banco = banco,
-            Sync = new ServicoSincronizacaoCelular(banco.Fabrica, banco.Relogio, new RecorrenciaService(banco.Fabrica, banco.Relogio)),
+            Sync = new ServicoSincronizacaoCelular(banco.Fabrica, banco.Relogio, new RecorrenciaService(banco.Fabrica, banco.Relogio), banco.Contexto),
             Transporte = new TransporteMemoria(ServicoPc),
             UsuarioId = usuarioId
         };
@@ -685,7 +689,7 @@ public class CenariosTests
     {
         await using var c = await Cenario.CriarAsync();
         await using var banco = await BancoTeste.CriarAsync(papel: PapelBanco.Celular);
-        var svc = new ServicoSincronizacaoCelular(banco.Fabrica, banco.Relogio, new RecorrenciaService(banco.Fabrica, banco.Relogio));
+        var svc = new ServicoSincronizacaoCelular(banco.Fabrica, banco.Relogio, new RecorrenciaService(banco.Fabrica, banco.Relogio), banco.Contexto);
         var t = new TransporteMemoria(c.ServicoPc);
 
         var r = await svc.SincronizarAsync(t, CancellationToken.None);
@@ -782,6 +786,215 @@ public class CenariosTests
         var estado = await a.Sync.ObterEstadoAsync();
         Assert.Equal(outra.FamiliaId, estado.FamiliaId);
         Assert.Equal(r.DispositivoId, estado.DispositivoId);
+    }
+
+    // ---------------------------------------------------------------- época: versões antigas e falhas no reenvio
+
+    private static string Backup(Cenario c)
+    {
+        var backup = Path.Combine(c.Pc.Pasta, "backup-" + Guid.NewGuid().ToString("N") + ".db");
+        File.Copy(c.Pc.Caminho, backup);
+        return backup;
+    }
+
+    private static async Task RestaurarAsync(Cenario c, string backup)
+    {
+        File.Copy(backup, c.Pc.Caminho, overwrite: true);
+        await new DbInicializador(c.Pc.Caminho, PapelBanco.Pc, c.Pc.Relogio).InicializarAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BancoRestaurado_PcExcluiOuEstornaPago_NaoRessuscita(bool estornar)
+    {
+        await using var c = await Cenario.CriarAsync();
+        var cat = await CategoriaDespesaAsync(c.Pc);
+        var x = await c.LancamentosPc.CriarAsync(Unico(cat, "Seguro", 300m, Hoje.AddDays(2)));
+        await c.LancamentosPc.DarBaixaAsync(x, Hoje, 300m);
+        var a = await c.NovoCelularAsync(c.Ana);
+        var b = await c.NovoCelularAsync(c.Bia);
+        var backup = Backup(c);
+
+        // Depois do backup o pago ganha uma versão nova (no contador antigo).
+        Adiantar(a.Relogio, 10);
+        await a.Edicao.EditarAsync(x, new AlteracaoLancamento("Seguro do carro", 300m, cat, Hoje.AddDays(2), null), EscopoAlteracao.SoEste);
+        await a.SincronizarOkAsync();
+        await b.SincronizarOkAsync();
+
+        // Restaurado, o PC (contador recomeçado) exclui ou estorna o item explicitamente, depois no relógio.
+        await RestaurarAsync(c, backup);
+        Adiantar(c.Pc.Relogio, 20);
+        if (estornar) await c.LancamentosPc.EstornarAsync(x);
+        else await c.EdicaoPc.ExcluirAsync(x, EscopoAlteracao.SoEste);
+
+        await a.SincronizarOkAsync();
+        await b.SincronizarOkAsync();
+        await a.SincronizarOkAsync();
+
+        foreach (var banco in new[] { c.Pc, a.Banco, b.Banco })
+        {
+            var l = await LancamentoAsync(banco, x);
+            if (estornar)
+            {
+                Assert.False(l.Excluido);
+                Assert.Equal(StatusLancamento.Pendente, l.Status);
+            }
+            else Assert.True(l.Excluido);
+        }
+        await AssertConvergeAsync(c.Pc, a);
+        await AssertConvergeAsync(c.Pc, b);
+    }
+
+    [Fact]
+    public async Task BancoRestaurado_PagoPendenteDeEnvio_NaoVenceExclusaoMaisNovaDoPc()
+    {
+        // Rodada 1 (ainda na época antiga): o pago pendente sobe com a versão antiga, que não pode valer no PC restaurado.
+        await using var c = await Cenario.CriarAsync();
+        var cat = await CategoriaDespesaAsync(c.Pc);
+        var x = await c.LancamentosPc.CriarAsync(Unico(cat, "IPVA", 800m, Hoje.AddDays(2)));
+        var a = await c.NovoCelularAsync(c.Ana);
+        var b = await c.NovoCelularAsync(c.Bia);
+        var backup = Backup(c);
+
+        Adiantar(a.Relogio, 5);
+        await a.Edicao.EditarAsync(x, new AlteracaoLancamento("IPVA 2027", 800m, cat, Hoje.AddDays(2), null), EscopoAlteracao.SoEste);
+        await a.SincronizarOkAsync();
+
+        await RestaurarAsync(c, backup);
+        Adiantar(a.Relogio, 10);
+        await a.Lancamentos.DarBaixaAsync(x, Hoje, 800m); // fica pendente de envio
+        Adiantar(c.Pc.Relogio, 20);
+        await c.EdicaoPc.ExcluirAsync(x, EscopoAlteracao.SoEste); // exclusão explícita, mais nova
+
+        await a.SincronizarOkAsync();
+        await b.SincronizarOkAsync();
+        await a.SincronizarOkAsync();
+
+        foreach (var banco in new[] { c.Pc, a.Banco, b.Banco })
+            Assert.True((await LancamentoAsync(banco, x)).Excluido);
+        await AssertConvergeAsync(c.Pc, a);
+        await AssertConvergeAsync(c.Pc, b);
+    }
+
+    [Fact]
+    public async Task BancoRestaurado_EstornoPendenteNoCelular_PagamentoDoPcVence()
+    {
+        // Troca aceita: versões de outra época não comprovam que o estorno viu o pagamento, então o pagamento vence.
+        await using var c = await Cenario.CriarAsync();
+        var cat = await CategoriaDespesaAsync(c.Pc);
+        var x = await c.LancamentosPc.CriarAsync(Unico(cat, "Dentista", 250m, Hoje.AddDays(2)));
+        await c.LancamentosPc.DarBaixaAsync(x, Hoje, 250m);
+        var a = await c.NovoCelularAsync(c.Ana);
+        var b = await c.NovoCelularAsync(c.Bia);
+        var backup = Backup(c);
+
+        Adiantar(a.Relogio, 10);
+        await a.Lancamentos.EstornarAsync(x); // fica pendente de envio
+        // O PC anda depois do backup (e entrega o cursor ao B), para que a restauração de fato o leve para trás.
+        await c.LancamentosPc.CriarAsync(Unico(cat, "Depois do backup", 10m, Hoje));
+        await b.SincronizarOkAsync();
+        await RestaurarAsync(c, backup);
+
+        await a.SincronizarOkAsync();
+        await b.SincronizarOkAsync();
+        await a.SincronizarOkAsync();
+
+        foreach (var banco in new[] { c.Pc, a.Banco, b.Banco })
+        {
+            var l = await LancamentoAsync(banco, x);
+            Assert.Equal(StatusLancamento.Pago, l.Status);
+            Assert.Equal(250m, l.ValorPago);
+        }
+        await AssertConvergeAsync(c.Pc, a);
+        await AssertConvergeAsync(c.Pc, b);
+    }
+
+    [Fact]
+    public async Task EpocaMudou_SegundaRodadaFalha_NadaSePerdeNemEhSobrescrito()
+    {
+        await using var c = await Cenario.CriarAsync();
+        var cat = await CategoriaDespesaAsync(c.Pc);
+        var l0 = await c.LancamentosPc.CriarAsync(Unico(cat, "Água", 80m, Hoje.AddDays(2)));
+        var a = await c.NovoCelularAsync(c.Ana);
+        var backup = Backup(c);
+
+        Adiantar(a.Relogio, 10);
+        await a.Edicao.EditarAsync(l0, new AlteracaoLancamento("Água", 95m, cat, Hoje.AddDays(2), null), EscopoAlteracao.SoEste);
+        var l1 = await a.Lancamentos.CriarAsync(Unico(cat, "Bolo", 40m, Hoje.AddDays(1)));
+        await a.SincronizarOkAsync();
+        await RestaurarAsync(c, backup);
+        var l2 = await a.Lancamentos.CriarAsync(Unico(cat, "Flores", 60m, Hoje.AddDays(1)));
+
+        var antesLanc = (await LancamentosAsync(a.Banco)).Select(Assinatura).Order().ToList();
+        var antesEstado = await a.Sync.ObterEstadoAsync();
+
+        // Rodada 1 responde (época nova, descartada); a rodada 2 não chega ao PC.
+        a.Transporte.FalharNaChamada = a.Transporte.Chamadas + 2;
+        var r = await a.SincronizarAsync();
+
+        Assert.False(r.Sucesso);
+        Assert.Equal(ServicoSincronizacaoCelular.MensagemPcNaoEncontrado, r.Erro);
+        Assert.Equal(antesLanc, (await LancamentosAsync(a.Banco)).Select(Assinatura).Order().ToList());
+        Assert.Equal(antesEstado, await a.Sync.ObterEstadoAsync());
+        Assert.Equal(95m, (await LancamentoAsync(a.Banco, l0)).Valor);
+        Assert.Equal(3, await a.Sync.PendentesAsync()); // tudo marcado para reenvio
+
+        await a.SincronizarOkAsync();
+        Assert.Equal(95m, (await LancamentoAsync(c.Pc, l0)).Valor);
+        Assert.NotNull(await LancamentoAsync(c.Pc, l1));
+        Assert.NotNull(await LancamentoAsync(c.Pc, l2));
+        Assert.Equal(95m, (await LancamentoAsync(a.Banco, l0)).Valor);
+        await AssertConvergeAsync(c.Pc, a);
+    }
+
+    // ---------------------------------------------------------------- proteção do banco do PC
+
+    [Fact]
+    public async Task ServicoDoCelularNoPc_RecusaTudoENaoApagaNada()
+    {
+        await using var c = await Cenario.CriarAsync();
+        var cat = await CategoriaDespesaAsync(c.Pc);
+        await c.LancamentosPc.CriarAsync(Unico(cat, "Feira", 50m, Hoje));
+        var svc = new ServicoSincronizacaoCelular(c.Pc.Fabrica, c.Pc.Relogio, c.RecorrenciasPc, c.Pc.Contexto);
+        var r = new RespostaVinculo(Guid.NewGuid(), new byte[32], "Outra", "Zé");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            svc.RegistrarVinculoAsync(r, Guid.NewGuid(), "Outra", Guid.NewGuid(), "x", descartarDadosLocais: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            svc.RegistrarVinculoAsync(r, c.FamiliaId, "Outra", c.Ana, "x"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            svc.SincronizarAsync(new TransporteMemoria(c.ServicoPc), CancellationToken.None));
+        await using (var uow = await c.Pc.Fabrica.CriarAsync())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => uow.ApagarDadosSincronizaveisAsync());
+
+        Assert.Single(await LancamentosAsync(c.Pc));
+        await using (var uow = await c.Pc.Fabrica.CriarAsync())
+        {
+            Assert.NotEmpty(await uow.Categorias.TodasAsync());
+            Assert.Equal(2, (await uow.Usuarios.TodosAsync()).Count);
+            Assert.Equal("Casa Silva", await uow.Configuracoes.ObterAsync(FamiliaService.ChaveNome));
+            Assert.Equal(c.FamiliaId.ToString(), await uow.Configuracoes.ObterAsync(FamiliaService.ChaveId));
+        }
+    }
+
+    [Fact]
+    public async Task ApagarDados_BancoComMarcasDoPc_RecusaMesmoComPapelCelular()
+    {
+        // Segunda barreira: papel configurado errado, mas o banco tem a chave da família (só o PC a guarda).
+        await using var banco = await BancoTeste.CriarAsync(papel: PapelBanco.Celular);
+        await using (var uow = await banco.Fabrica.CriarAsync())
+        {
+            await uow.Configuracoes.DefinirAsync(FamiliaService.ChaveChave, Convert.ToBase64String(new byte[32]));
+            uow.AplicandoRemoto = true;
+            uow.Usuarios.Adicionar(new Usuario { Id = Guid.NewGuid(), Nome = "Ana" });
+            await uow.SalvarAsync();
+        }
+
+        await using (var uow = await banco.Fabrica.CriarAsync())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => uow.ApagarDadosSincronizaveisAsync());
+        await using (var uow = await banco.Fabrica.CriarAsync())
+            Assert.Single(await uow.Usuarios.TodosAsync());
     }
 
     // ---------------------------------------------------------------- auxiliares

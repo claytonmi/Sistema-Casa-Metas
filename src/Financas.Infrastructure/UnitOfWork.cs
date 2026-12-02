@@ -1,4 +1,8 @@
 using Financas.Application.Abstracoes;
+using Financas.Application.Usuarios;
+using Financas.Domain;
+using Financas.Infrastructure.Sincronizacao;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Financas.Infrastructure.Repositorios;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,6 +28,7 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
 
     public async Task ApagarDadosSincronizaveisAsync()
     {
+        await GarantirBancoDoCelularAsync();
         // Dependentes antes das referências (chaves estrangeiras com Restrict).
         await db.Lancamentos.IgnoreQueryFilters().ExecuteDeleteAsync();
         await db.Recorrencias.IgnoreQueryFilters().ExecuteDeleteAsync();
@@ -31,6 +36,21 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
         await db.Categorias.IgnoreQueryFilters().ExecuteDeleteAsync();
         await db.Usuarios.IgnoreQueryFilters().ExecuteDeleteAsync();
         db.ChangeTracker.Clear();
+    }
+
+    /// <summary>Chaves que só existem no banco do PC (época, contador de versões, chave da família).</summary>
+    private static readonly string[] ChavesDoPc = [EpocaBanco.Chave, CarimboSincronizacaoInterceptor.ChaveUltimaVersao, FamiliaService.ChaveChave];
+
+    /// <summary>
+    /// Duas barreiras antes de um DELETE físico: o papel do contexto de sincronização (quando o interceptor está
+    /// configurado) e as marcas que só o banco do PC tem — esta segunda vale mesmo com o papel mal configurado.
+    /// </summary>
+    private async Task GarantirBancoDoCelularAsync()
+    {
+        var papel = db.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.Interceptors?
+            .OfType<CarimboSincronizacaoInterceptor>().FirstOrDefault()?.Contexto.Papel;
+        if (papel is PapelBanco.Pc || await db.Configuracoes.AnyAsync(c => ChavesDoPc.Contains(c.Chave)))
+            throw new InvalidOperationException("Os dados só podem ser apagados no banco do celular, nunca no do computador.");
     }
 
     public async Task ExecutarEmTransacaoAsync(Func<Task> acao)

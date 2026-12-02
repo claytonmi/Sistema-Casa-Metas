@@ -601,4 +601,33 @@ public class ServicoSincronizacaoPcTests
         await using var uow = await banco.Fabrica.CriarAsync();
         Assert.Null(await uow.Configuracoes.ObterAsync(EpocaBanco.Chave));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Processar_EpocaDiferente_VersaoRecebidaNaoValeContraExclusaoExplicita(bool mesmaEpoca)
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var disp = await DispositivoAsync(banco);
+        var (cat, usu) = await BasicosAsync(banco);
+        var x = LancCelular(disp, cat, usu, new DateOnly(2026, 12, 5));
+        await Servico(banco).ProcessarAsync(Pedido(disp, await EpocaAsync(banco), await UltimaVersaoAsync(banco), x));
+
+        // O PC exclui explicitamente, depois (no relógio) do pagamento feito no celular.
+        banco.Relogio.AgoraUtcFixo = AgoraCelular.AddMinutes(30);
+        await new EdicaoService(banco.Fabrica).ExcluirAsync(x.Id, EscopoAlteracao.SoEste);
+        var versaoExclusao = (await LerAsync(banco, x.Id))!.Versao;
+
+        x.Status = StatusLancamento.Pago;
+        x.DataPagamento = new DateOnly(2026, 12, 1);
+        x.ValorPago = x.Valor;
+        x.AlteradoEm = AgoraCelular.AddMinutes(15);
+        // Versão alta, como a de um contador antigo de antes de o banco ser restaurado.
+        var dto = ConversorRegistros.ParaDto(x) with { Versao = versaoExclusao + 1000 };
+        var epoca = mesmaEpoca ? await EpocaAsync(banco) : Guid.NewGuid();
+        await Servico(banco).ProcessarAsync(new PedidoSync(Protocolo.Versao, disp, epoca, 0, AgoraCelular, [dto]));
+
+        // Na mesma época a versão vale (o celular diz ter visto a exclusão); de outra época, não vale nada.
+        Assert.Equal(!mesmaEpoca, (await LerAsync(banco, x.Id))!.Excluido);
+    }
 }

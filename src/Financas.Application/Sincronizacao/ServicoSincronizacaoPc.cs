@@ -42,11 +42,19 @@ public class ServicoSincronizacaoPc(
             // Antes de aplicar (que avança o contador): cursor do celular além do contador do PC prova que o
             // banco voltou no tempo (backup restaurado) — nova época, e a resposta vira carga completa.
             var epoca = await EpocaAtualAsync(uow);
-            if (p.Epoca == epoca && p.Cursor > await UltimaVersaoAsync(uow))
+            var versoesValidas = p.Epoca == epoca;
+            if (versoesValidas && p.Cursor > await UltimaVersaoAsync(uow))
+            {
                 await GirarEpocaAsync(uow);
+                versoesValidas = false;
+            }
+
+            // Versões de outra época (o contador recomeçou) não dizem em que estado do PC a alteração se baseou:
+            // valem 0, para que um pago com versão antiga alta não vença uma exclusão ou um estorno explícitos mais novos.
+            var alteracoes = versoesValidas ? p.Alteracoes : p.Alteracoes.Select(a => a with { Versao = 0 }).ToList();
 
             uow.AplicandoRemoto = true;
-            await AplicarAlteracoesAsync(uow, p.Alteracoes);
+            await AplicarAlteracoesAsync(uow, alteracoes);
             await uow.SalvarAsync();
 
             // A limpeza é uma ação do próprio PC: os carimbos são os locais (AlteradoEm agora, Gerado falso).

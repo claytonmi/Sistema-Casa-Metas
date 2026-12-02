@@ -15,7 +15,8 @@ public record ResultadoSync(
 /// Lado celular da sincronização (spec §8.3). O PC é a autoridade: o que ele devolve é gravado como veio, sem
 /// mesclagem no celular. A UI bloqueia edições durante a chamada, então não há alterações locais concorrentes.
 /// </summary>
-public class ServicoSincronizacaoCelular(IUnitOfWorkFactory fabrica, IRelogio relogio, RecorrenciaService recorrencias)
+public class ServicoSincronizacaoCelular(
+    IUnitOfWorkFactory fabrica, IRelogio relogio, RecorrenciaService recorrencias, IContextoSincronizacao contexto)
 {
     public const string MensagemPcNaoEncontrado = "Computador não encontrado — confira se está no Wi-Fi de casa e o sistema aberto";
     public const string MensagemDesvinculado =
@@ -28,6 +29,7 @@ public class ServicoSincronizacaoCelular(IUnitOfWorkFactory fabrica, IRelogio re
 
     public async Task<ResultadoSync> SincronizarAsync(ITransporteSincronizacao t, CancellationToken ct)
     {
+        GarantirCelular();
         var estado = await ObterEstadoAsync();
         if (!estado.Vinculado) return Falha(estado, MensagemSemVinculo);
         if (estado.Revogado) return Falha(estado, MensagemDesvinculado);
@@ -38,7 +40,8 @@ public class ServicoSincronizacaoCelular(IUnitOfWorkFactory fabrica, IRelogio re
             // Sem época (primeira sincronização ou vínculo refeito): tudo o que o celular tem vai já nesta rodada.
             var enviouTudo = estado.Epoca is null;
             if (enviouTudo) await MarcarTudoPendenteAsync();
-            var (resposta, agoraCelular) = await RodadaAsync(t, dispositivo, estado.Epoca ?? Guid.Empty, enviouTudo ? 0 : estado.Cursor, ct);
+            var (resposta, agoraCelular) = await RodadaAsync(
+                t, dispositivo, estado.Epoca ?? Guid.Empty, enviouTudo ? 0 : estado.Cursor, reenvioDeEpoca: enviouTudo, ct);
 
             if (!enviouTudo && resposta.Epoca != estado.Epoca)
             {
@@ -48,7 +51,7 @@ public class ServicoSincronizacaoCelular(IUnitOfWorkFactory fabrica, IRelogio re
                 // No máximo uma rodada extra: a segunda resposta é aplicada mesmo que a época mude de novo.
                 await MarcarTudoPendenteAsync();
                 ct.ThrowIfCancellationRequested();
-                (resposta, agoraCelular) = await RodadaAsync(t, dispositivo, resposta.Epoca, 0, ct);
+                (resposta, agoraCelular) = await RodadaAsync(t, dispositivo, resposta.Epoca, 0, reenvioDeEpoca: true, ct);
             }
 
             var ultima = await AplicarRespostaAsync(resposta);
@@ -96,6 +99,7 @@ public class ServicoSincronizacaoCelular(IUnitOfWorkFactory fabrica, IRelogio re
     public async Task RegistrarVinculoAsync(
         RespostaVinculo r, Guid familiaId, string nomeFamilia, Guid usuarioId, string endereco, bool descartarDadosLocais = false)
     {
+        GarantirCelular();
         ArgumentNullException.ThrowIfNull(r);
         await using var uow = await fabrica.CriarAsync();
         var atual = (await EstadoSincronizacao.LerAsync(uow.Configuracoes)).FamiliaId;
@@ -121,17 +125,28 @@ public class ServicoSincronizacaoCelular(IUnitOfWorkFactory fabrica, IRelogio re
         });
     }
 
+    /// <summary>Este serviço só roda no celular: no PC, vincular ou limpar destruiria o banco da família.</summary>
+    private void GarantirCelular()
+    {
+        if (contexto.Papel != PapelBanco.Celular)
+            throw new InvalidOperationException("A sincronização do celular não pode ser usada no banco do computador.");
+    }
+
     private static ResultadoSync Falha(EstadoSincronizacao estado, string erro) => new(false, estado.Ultima, false, null, null, erro);
 
     private async Task<(RespostaSync Resposta, DateTime AgoraCelular)> RodadaAsync(
-        ITransporteSincronizacao t, Guid dispositivo, Guid epoca, long cursor, CancellationToken ct)
+        ITransporteSincronizacao t, Guid dispositivo, Guid epoca, long cursor, bool reenvioDeEpoca, CancellationToken ct)
     {
         List<RegistroDto> alteracoes;
         await using (var uow = await fabrica.CriarAsync())
         {
-            // Regras antes de lançamentos; categorias e usuários nunca são enviados.
+            // Regras antes de lançamentos; categorias e usuários nunca são enviados. No reenvio de época as versões
+            // guardadas são de outra época (o contador do PC recomeçou) e não significam nada: vão como 0, para que
+            // uma versão antiga alta não passe por "baseada em versão posterior" (ex.: ressuscitar um pago que o PC
+            // excluiu ou estornou depois da restauração).
             alteracoes = (await uow.Recorrencias.PendentesEnvioAsync()).Select(ConversorRegistros.ParaDto)
                 .Concat((await uow.Lancamentos.PendentesEnvioAsync()).Select(ConversorRegistros.ParaDto))
+                .Select(d => reenvioDeEpoca ? d with { Versao = 0 } : d)
                 .ToList();
         }
         var agora = ConversorRegistros.ParaUtc(relogio.AgoraUtc);

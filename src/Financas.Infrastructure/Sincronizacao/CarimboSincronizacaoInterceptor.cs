@@ -20,6 +20,9 @@ public class CarimboSincronizacaoInterceptor(IRelogio relogio, IContextoSincroni
 {
     public const string ChaveUltimaVersao = ServicoSincronizacaoPc.ChaveUltimaVersao;
 
+    /// <summary>Papel e dispositivo deste banco.</summary>
+    public IContextoSincronizacao Contexto => contexto;
+
     private const string SqlGarantir = "INSERT OR IGNORE INTO Configuracoes (Chave, Valor) VALUES ($chave, '0')";
     private const string SqlAlocar =
         "UPDATE Configuracoes SET Valor = CAST(CAST(Valor AS INTEGER) + $n AS TEXT) WHERE Chave = $chave RETURNING Valor";
