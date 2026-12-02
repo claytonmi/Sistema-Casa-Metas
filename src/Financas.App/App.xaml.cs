@@ -26,6 +26,11 @@ namespace Financas.App;
 public partial class App : System.Windows.Application
 {
     private IHost? _host;
+    private InstanciaUnica? _instancia;
+    private Bandeja? _bandeja;
+    private MainWindow? _janela;
+    /// <summary>true depois de Sair (ou do fim da sessão do Windows): fechar a janela passa a encerrar de vez.</summary>
+    private bool _encerrando;
 
     /// <summary>Caminho do banco; FINANCAS_DB (se definida) sobrepõe o padrão em LocalAppData.</summary>
     public static string CaminhoPadraoBanco() =>
@@ -45,6 +50,27 @@ public partial class App : System.Windows.Application
             RegistroErros.Gravar(args.Exception);
             args.SetObserved();
         };
+        // A janela fechada (X) vai para a bandeja: só Sair, uma falha ou o fim da sessão encerram o app.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        SessionEnding += (_, _) => _encerrando = true;
+
+        // 0. Instância única: uma segunda execução só pede à primeira que mostre a janela e sai,
+        //    antes de abrir o banco, rodar migrações ou ligar portas.
+        try
+        {
+            _instancia = InstanciaUnica.Obter(CaminhoPadraoBanco());
+            if (_instancia is null)
+            {
+                Shutdown(0);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            RegistroErros.Gravar(ex); // sem a trava, o app segue como antes (melhor do que não abrir)
+        }
+        var naBandeja = InicioAutomaticoRegra.IniciarNaBandeja(e.Args);
+
         try
         {
             // 1. Cultura pt-BR
@@ -74,7 +100,7 @@ public partial class App : System.Windows.Application
                 MessageBox.Show(
                     $"{ex.Message}\n\nCaminho: {ex.Caminho}\n\nDetalhe: {ex.InnerException?.Message}",
                     "Sistema Casa & Metas - falha no banco de dados", MessageBoxButton.OK, MessageBoxImage.Error);
-                Shutdown(1);
+                Encerrar(1);
                 return;
             }
 
@@ -91,19 +117,35 @@ public partial class App : System.Windows.Application
             // Cria já a tela Lançamentos para que ela receba FiltrarLancamentosMensagem antes da primeira navegação.
             _host.Services.GetRequiredService<LancamentosViewModel>();
 
-            // 6. Janela principal
+            // 6. Janela principal (com --bandeja fica escondida; sem família configurada aparece mesmo assim,
+            //    porque a configuração inicial não pode ser feita pela bandeja) e ícone da bandeja.
+            var familiaConfigurada = await _host.Services.GetRequiredService<FamiliaService>().EstaConfiguradaAsync();
             var janela = _host.Services.GetRequiredService<MainWindow>();
-            janela.Show();
+            _janela = janela;
+            MainWindow = janela;
+            janela.Closing += AoFecharJanela;
+            try
+            {
+                _bandeja = new Bandeja(_host.Services.GetRequiredService<CaminhoBanco>(), MostrarJanela, Encerrar);
+            }
+            catch (Exception ex)
+            {
+                RegistroErros.Gravar(ex); // sem ícone, a janela aparece e fechar encerra (ver AoFecharJanela)
+            }
+            if (!naBandeja || !familiaConfigurada || _bandeja is null)
+                janela.Show();
             _host.Services.GetRequiredService<ITemaAplicador>().Definir(janela);
+            // Outra execução do programa (atalho, menu Iniciar) mostra esta janela.
+            _instancia?.OuvirPedidos(() => Dispatcher.BeginInvoke(new Action(MostrarJanela)));
 
             // 7. Primeira execução: o diálogo cobre a janela; sem preenchê-lo o app não segue (Sair/Esc encerra o app).
-            if (!await _host.Services.GetRequiredService<FamiliaService>().EstaConfiguradaAsync())
+            if (!familiaConfigurada)
             {
                 var configurada = await _host.Services.GetRequiredService<IDialogos>()
                     .MostrarConfigurarFamiliaAsync(_host.Services.GetRequiredService<ConfigurarFamiliaViewModel>());
                 if (!configurada)
                 {
-                    Shutdown();
+                    Encerrar();
                     return;
                 }
                 await _host.Services.GetRequiredService<UsuarioSeletorViewModel>().CarregarAsync();
@@ -119,8 +161,40 @@ public partial class App : System.Windows.Application
             MessageBox.Show(
                 $"{ex.Message}\n\nBanco de dados: {CaminhoPadraoBanco()}\nDetalhes gravados na pasta \"logs\", ao lado do banco.",
                 "Sistema Casa & Metas - erro ao iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
-            Shutdown(1);
+            Encerrar(1);
         }
+    }
+
+    /// <summary>Abrir (menu ou duplo clique na bandeja, ou outra execução do programa): mostra e traz para a frente.</summary>
+    private void MostrarJanela()
+    {
+        if (_janela is null || _encerrando) return;
+        if (!_janela.IsVisible) _janela.Show();
+        if (_janela.WindowState == WindowState.Minimized) _janela.WindowState = WindowState.Normal;
+        _janela.Activate();
+    }
+
+    /// <summary>X esconde na bandeja (servidor segue ativo); o aviso aparece só na primeira vez.</summary>
+    private void AoFecharJanela(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_encerrando) return;
+        if (_bandeja is null)
+        {
+            Encerrar(); // sem ícone não haveria como voltar à janela
+            return;
+        }
+        e.Cancel = true;
+        _janela?.Hide();
+        _bandeja.AvisarPrimeiraVez();
+    }
+
+    /// <summary>Sair: encerra de vez; o OnExit para o servidor e o host.</summary>
+    private void Encerrar() => Encerrar(0);
+
+    private void Encerrar(int codigo)
+    {
+        _encerrando = true;
+        Shutdown(codigo);
     }
 
     private static void ConfigurarServicos(IServiceCollection s, string caminho)
@@ -134,6 +208,7 @@ public partial class App : System.Windows.Application
         // não se registra IAppCelularDisponivel.
         s.AddSingleton<IFonteApk, FonteApkLocal>();
         s.AddSingleton<ServidorLocal>();
+        s.AddSingleton<IInicioAutomatico, InicioAutomatico>();
         s.AddSingleton<MesNavegavel>();
 
         s.AddSingleton<IContentDialogService, ContentDialogService>();
@@ -174,6 +249,8 @@ public partial class App : System.Windows.Application
     {
         e.Handled = true;
         if (e.Exception is not RegraNegocioException) RegistroErros.Gravar(e.Exception);
+        // Escondido na bandeja não há onde mostrar o diálogo (ele ficaria pendente na janela invisível): só o log.
+        if (_janela is { IsVisible: false }) return;
         var msg = e.Exception is RegraNegocioException
             ? e.Exception.Message
             : $"Ocorreu um erro inesperado: {e.Exception.Message}";
@@ -189,6 +266,9 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _encerrando = true;
+        try { _bandeja?.Dispose(); }
+        catch (Exception ex) { RegistroErros.Gravar(ex); }
         if (_host is not null)
         {
             // Fora da thread da interface (sem SynchronizationContext), para não travar esperando continuações nela.
@@ -198,6 +278,8 @@ public partial class App : System.Windows.Application
             catch (Exception ex) { RegistroErros.Gravar(ex); }
             _host.Dispose();
         }
+        try { _instancia?.Dispose(); }
+        catch (Exception ex) { RegistroErros.Gravar(ex); }
         base.OnExit(e);
     }
 }

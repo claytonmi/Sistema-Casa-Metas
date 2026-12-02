@@ -94,6 +94,13 @@
                            Command="{Binding Familia.SalvarApkCommand}" />
             </StackPanel>
 
+            <TextBlock Text="Inicialização" Style="{StaticResource TituloSecao}" />
+            <CheckBox Content="Iniciar com o Windows (na bandeja)" IsChecked="{Binding IniciarComWindows}" Margin="0,0,0,4" />
+            <TextBlock Text="Com esta opção desligada, os celulares só sincronizam enquanto o sistema estiver aberto ou na bandeja."
+                       TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,4"
+                       Visibility="{Binding MostrarAvisoInicioDesligado, Converter={StaticResource BoolVis}}" />
+            <Border Height="20" />
+
             <TextBlock Text="Tema" Style="{StaticResource TituloSecao}" />
             <ComboBox Width="200" HorizontalAlignment="Left" Margin="0,0,0,24" ItemsSource="{Binding Temas}"
                       SelectedValuePath="Valor" DisplayMemberPath="Texto" SelectedValue="{Binding Tema}" />

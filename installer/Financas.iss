@@ -39,6 +39,10 @@ Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
+[Registry]
+; "Iniciar com o Windows (na bandeja)" vem ligado; o app liga/desliga este mesmo valor em Configurações.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --bandeja"; Flags: uninsdeletevalue
+
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Abrir o Sistema Casa && Metas"; Flags: nowait postinstall skipifsilent
 
@@ -57,6 +61,15 @@ begin
     SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0);
 end;
 
+// Confere (sem elevar: consultar não precisa de administrador) se a regra existe. O netsh devolve 0 quando acha.
+function RegraExiste: Boolean;
+var
+  Codigo: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall show rule name="' + NomeRegra + '"', '',
+    SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0);
+end;
+
 function ComandoRemoverRegra: String;
 begin
   Result := 'netsh advfirewall firewall delete rule name="' + NomeRegra + '"';
@@ -72,7 +85,10 @@ begin
   // Remove a regra anterior (o erro dessa etapa é ignorado: &) e cria TCP 47800 e UDP 47801 de entrada; && entre as
   // duas criações faz uma falha na primeira terminar com código diferente de zero (o cmd devolve o do último comando).
   Comandos := ComandoRemoverRegra + ' & ' + Base + ' protocol=TCP localport=47800 && ' + Base + ' protocol=UDP localport=47801';
-  if not ExecutarElevado(Comandos) then
+  // O código de saída do cmd elevado nem sempre reflete o resultado (o aviso aparecia com as regras criadas):
+  // o aviso só aparece se, depois da tentativa, a regra realmente não existir.
+  ExecutarElevado(Comandos);
+  if not RegraExiste then
     SuppressibleMsgBox('Não foi possível liberar o Sistema Casa & Metas no firewall do Windows (a permissão de administrador foi negada ou falhou). ' +
       'Sem isso, os celulares não vão encontrar o PC na rede. Para corrigir, instale novamente e aceite o pedido de permissão.',
       mbError, MB_OK, IDOK);

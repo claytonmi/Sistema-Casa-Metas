@@ -13,16 +13,18 @@ public partial class ConfiguracoesViewModel : ObservableObject
     private readonly ConfiguracaoService _configuracao;
     private readonly ITemaAplicador _temaAplicador;
     private readonly IDialogos _dialogos;
+    private readonly IInicioAutomatico _inicioAutomatico;
     private bool _carregando;
 
     public ConfiguracoesViewModel(
         ConfiguracaoService configuracao, ITemaAplicador temaAplicador, IDialogos dialogos, CaminhoBanco caminho,
-        FamiliaViewModel familia)
+        FamiliaViewModel familia, IInicioAutomatico inicioAutomatico)
     {
         Familia = familia;
         _configuracao = configuracao;
         _temaAplicador = temaAplicador;
         _dialogos = dialogos;
+        _inicioAutomatico = inicioAutomatico;
         CaminhoBanco = caminho.Valor;
         Versao = LerVersao();
     }
@@ -40,12 +42,50 @@ public partial class ConfiguracoesViewModel : ObservableObject
 
     [ObservableProperty] private TemaApp _tema = TemaApp.Sistema;
 
+    /// <summary>"Iniciar com o Windows (na bandeja)": espelha o valor Run do registro (criado pelo instalador).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarAvisoInicioDesligado))]
+    private bool _iniciarComWindows = true;
+
+    public bool MostrarAvisoInicioDesligado => !IniciarComWindows;
+
     public async Task CarregarAsync()
     {
         _carregando = true;
-        try { Tema = await _configuracao.ObterTemaAsync(); }
+        try
+        {
+            Tema = await _configuracao.ObterTemaAsync();
+            IniciarComWindows = LerInicioAutomatico();
+        }
         finally { _carregando = false; }
         await Familia.CarregarAsync();
+    }
+
+    private bool LerInicioAutomatico()
+    {
+        try { return _inicioAutomatico.EstaAtivo(); }
+        catch (Exception ex)
+        {
+            RegistroErros.Gravar(ex);
+            return false;
+        }
+    }
+
+    partial void OnIniciarComWindowsChanged(bool value)
+    {
+        if (_carregando) return;
+        try
+        {
+            _inicioAutomatico.Definir(value);
+        }
+        catch (Exception ex)
+        {
+            RegistroErros.Gravar(ex);
+            _ = _dialogos.MostrarErroAsync($"Não foi possível alterar o início com o Windows: {ex.Message}");
+            _carregando = true;
+            try { IniciarComWindows = LerInicioAutomatico(); }
+            finally { _carregando = false; }
+        }
     }
 
     /// <summary>Aplica na hora e persiste em seguida.</summary>
