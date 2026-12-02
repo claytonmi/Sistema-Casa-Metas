@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Financas.Domain\Financas.Domain.csproj" />
+    <ProjectReference Include="..\Financas.Sync\Financas.Sync.csproj" />
   </ItemGroup>
 
   <ItemGroup>
