@@ -1,0 +1,263 @@
+using System.ComponentModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Financas.Application;
+using Financas.Application.Categorias;
+using Financas.Application.Formatacao;
+using Financas.Application.Lancamentos;
+using Financas.Application.Sincronizacao.Celular;
+using Financas.Domain;
+using Financas.Domain.Entidades;
+using Financas.Mobile.Infra;
+
+namespace Financas.Mobile.ViewModels;
+
+/// <summary>
+/// Formulário completo de novo lançamento ou de edição (tipo, descrição, valor, categoria, vencimento, repetição,
+/// "Já pago", observação). Grava pelos mesmos serviços do Windows; validações e textos vêm de
+/// <see cref="FormularioLancamentoCelular"/>. Categorias: só as ativas do tipo (são mantidas no computador).
+/// </summary>
+public partial class LancamentoFormularioViewModel(
+    LancamentoService lancamentos, EdicaoService edicao, CategoriaService categoriasServico,
+    SincronizacaoViewModel status, IRelogio relogio) : ObservableObject
+{
+    private static readonly CultureInfo PtBr = new("pt-BR");
+    private static readonly TipoLancamento[] TiposValor = [TipoLancamento.Despesa, TipoLancamento.Recebimento];
+    private static readonly TipoRepeticao[] RepeticoesValor = [TipoRepeticao.Unico, TipoRepeticao.FixoMensal, TipoRepeticao.Parcelado];
+    private static readonly HashSet<string> Derivadas =
+    [
+        nameof(ErroValor), nameof(TemErroValor), nameof(ErroParcelas), nameof(TemErroParcelas), nameof(PodeSalvar),
+        nameof(TemMensagemErro), nameof(RotuloValor), nameof(RotuloJaPago), nameof(MostraParcelas),
+        nameof(MostraDataFim), nameof(MostraDatePickerFim), nameof(Tipo), nameof(Repeticao),
+    ];
+
+    private Guid _id;
+    private Guid? _categoriaOriginalId;
+    private EscopoAlteracao _escopo = EscopoAlteracao.SoEste;
+    private bool _preparando;
+    private int _versaoCategorias;
+
+    /// <summary>true = salvo; false = cancelado. A tela se fecha nos dois casos.</summary>
+    public event EventHandler<bool>? Concluido;
+
+    public IReadOnlyList<string> Tipos { get; } = ["Despesa", "Recebimento"];
+    public IReadOnlyList<string> Repeticoes { get; } = ["Único", "Fixo mensal", "Parcelado"];
+    private List<Categoria> _categorias = [];
+
+    /// <summary>Nomes das categorias do seletor (só as ativas do tipo, mais a atual na edição).</summary>
+    [ObservableProperty] public partial IReadOnlyList<string> NomesCategorias { get; set; } = [];
+
+    public bool IsNovo { get; private set; } = true;
+    public string Titulo => IsNovo ? "Novo lançamento" : "Editar lançamento";
+    public string? AvisoEscopo { get; private set; }
+    public bool TemAvisoEscopo => AvisoEscopo is not null;
+
+    [ObservableProperty] public partial int TipoIndice { get; set; }
+    [ObservableProperty] public partial int RepeticaoIndice { get; set; }
+    [ObservableProperty] public partial string Descricao { get; set; } = "";
+    [ObservableProperty] public partial string ValorTexto { get; set; } = "";
+    /// <summary>Índice em <see cref="NomesCategorias"/>; -1 = nenhuma.</summary>
+    [ObservableProperty] public partial int CategoriaIndice { get; set; } = -1;
+
+    public Categoria? Categoria => CategoriaIndice >= 0 && CategoriaIndice < _categorias.Count ? _categorias[CategoriaIndice] : null;
+    [ObservableProperty] public partial DateTime? Vencimento { get; set; }
+    [ObservableProperty] public partial bool TemDataFim { get; set; }
+    [ObservableProperty] public partial DateTime? DataFim { get; set; }
+    [ObservableProperty] public partial string TotalParcelasTexto { get; set; } = "";
+    [ObservableProperty] public partial string ParcelaAtualTexto { get; set; } = "1";
+    [ObservableProperty] public partial bool JaPago { get; set; }
+    [ObservableProperty] public partial string Observacao { get; set; } = "";
+    [ObservableProperty] public partial string? MensagemErro { get; set; }
+    [ObservableProperty] public partial bool Salvando { get; set; }
+
+    public TipoLancamento Tipo => TiposValor[Math.Clamp(TipoIndice, 0, TiposValor.Length - 1)];
+    public TipoRepeticao Repeticao => RepeticoesValor[Math.Clamp(RepeticaoIndice, 0, RepeticoesValor.Length - 1)];
+    public bool IsParcelado => Repeticao == TipoRepeticao.Parcelado;
+    /// <summary>Tipo e repetição só se escolhem na criação (como no Windows).</summary>
+    public bool PodeMudarTipo => IsNovo;
+    /// <summary>Total e parcela atual só existem na criação.</summary>
+    public bool MostraParcelas => IsNovo && IsParcelado;
+    public bool MostraDataFim => IsNovo && Repeticao == TipoRepeticao.FixoMensal;
+    public bool MostraDatePickerFim => MostraDataFim && TemDataFim;
+    public bool MostraJaPago => IsNovo;
+    public string RotuloValor => FormularioLancamentoCelular.RotuloValor(Repeticao, IsNovo);
+    public string RotuloJaPago => FormularioLancamentoCelular.RotuloJaPago(Tipo);
+    public string? ErroValor => FormularioLancamentoCelular.ErroValor(ValorTexto);
+    public bool TemErroValor => ErroValor is not null;
+    public string? ErroParcelas => MostraParcelas ? FormularioLancamentoCelular.ErroParcelas(TotalParcelasTexto, ParcelaAtualTexto) : null;
+    public bool TemErroParcelas => ErroParcelas is not null;
+    public bool TemMensagemErro => MensagemErro is not null;
+
+    public bool PodeSalvar =>
+        !Salvando
+        && Descricao.Trim().Length > 0
+        && ValorParser.TryParse(ValorTexto, out _)
+        && Categoria is not null
+        && Vencimento is not null
+        && ErroParcelas is null;
+
+    public async Task PrepararNovoAsync()
+    {
+        _preparando = true;
+        IsNovo = true;
+        TipoIndice = 0;
+        RepeticaoIndice = 0;
+        var hoje = relogio.Hoje.ToDateTime(TimeOnly.MinValue);
+        Vencimento = hoje;
+        DataFim = hoje;
+        JaPago = true;
+        _preparando = false;
+        await RecarregarCategoriasAsync();
+        NotificarModo();
+    }
+
+    public async Task PrepararEdicaoAsync(Lancamento l, EscopoAlteracao escopo)
+    {
+        _preparando = true;
+        IsNovo = false;
+        _id = l.Id;
+        _escopo = l.RecorrenciaId is null ? EscopoAlteracao.SoEste : escopo;
+        _categoriaOriginalId = l.CategoriaId;
+        TipoIndice = Array.IndexOf(TiposValor, l.Tipo);
+        RepeticaoIndice = Array.IndexOf(RepeticoesValor, FormularioLancamentoCelular.RepeticaoDe(l));
+        Descricao = l.Descricao;
+        ValorTexto = FormularioLancamentoCelular.ValorParaEdicao(l.Valor);
+        Vencimento = l.DataVencimento.ToDateTime(TimeOnly.MinValue);
+        Observacao = l.Observacao ?? "";
+        AvisoEscopo = FormularioLancamentoCelular.AvisoEscopo(_escopo);
+        _preparando = false;
+        await RecarregarCategoriasAsync();
+        CategoriaIndice = _categorias.FindIndex(c => c.Id == l.CategoriaId);
+        NotificarModo();
+    }
+
+    private void NotificarModo()
+    {
+        OnPropertyChanged(nameof(IsNovo));
+        OnPropertyChanged(nameof(Titulo));
+        OnPropertyChanged(nameof(PodeMudarTipo));
+        OnPropertyChanged(nameof(MostraJaPago));
+        OnPropertyChanged(nameof(AvisoEscopo));
+        OnPropertyChanged(nameof(TemAvisoEscopo));
+        Revalidar();
+    }
+
+    /// <summary>Ativas do tipo (mais a atual, na edição). A consulta roda fora da thread da UI.</summary>
+    private async Task RecarregarCategoriasAsync()
+    {
+        var versao = ++_versaoCategorias;
+        var (tipo, original) = (Tipo, _categoriaOriginalId);
+        var lista = await Task.Run(() => categoriasServico.ListarParaSelecaoAsync(tipo, original));
+        if (versao != _versaoCategorias) return; // resposta antiga: o tipo mudou de novo
+        CategoriaIndice = -1;
+        _categorias = lista;
+        NomesCategorias = lista.Select(c => c.Nome).ToList();
+    }
+
+    partial void OnTipoIndiceChanged(int value)
+    {
+        if (_preparando || !IsNovo) return;
+        CategoriaIndice = -1;
+        _ = TrocarCategoriasAsync();
+    }
+
+    private async Task TrocarCategoriasAsync()
+    {
+        try { await RecarregarCategoriasAsync(); }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "Formulario.Categorias");
+            MensagemErro = SincronizadorCelular.MensagemErroInesperado;
+        }
+    }
+
+    partial void OnVencimentoChanged(DateTime? value)
+    {
+        if (!_preparando && IsNovo && value is { } d)
+            JaPago = FormularioLancamentoCelular.JaPagoSugerido(DateOnly.FromDateTime(d), relogio.Hoje);
+    }
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is { } nome && !Derivadas.Contains(nome)) Revalidar();
+    }
+
+    private void Revalidar()
+    {
+        OnPropertyChanged(nameof(Tipo));
+        OnPropertyChanged(nameof(Repeticao));
+        OnPropertyChanged(nameof(RotuloValor));
+        OnPropertyChanged(nameof(RotuloJaPago));
+        OnPropertyChanged(nameof(MostraParcelas));
+        OnPropertyChanged(nameof(MostraDataFim));
+        OnPropertyChanged(nameof(MostraDatePickerFim));
+        OnPropertyChanged(nameof(ErroValor));
+        OnPropertyChanged(nameof(TemErroValor));
+        OnPropertyChanged(nameof(ErroParcelas));
+        OnPropertyChanged(nameof(TemErroParcelas));
+        OnPropertyChanged(nameof(TemMensagemErro));
+        OnPropertyChanged(nameof(PodeSalvar));
+        SalvarCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Nunca lança: regra de negócio mostra a mensagem do serviço; o resto vai ao log.</summary>
+    [RelayCommand(CanExecute = nameof(PodeSalvar))]
+    private async Task SalvarAsync()
+    {
+        if (!ValorParser.TryParse(ValorTexto, out var valor) || Categoria is not { } categoria || Vencimento is not { } venc) return;
+        var vencimento = DateOnly.FromDateTime(venc);
+        Salvando = true;
+        MensagemErro = null;
+        try
+        {
+            if (status.SomenteLeitura)
+            {
+                MensagemErro = PermissoesLancamentos.DicaSomenteLeitura;
+                return;
+            }
+
+            if (IsNovo)
+            {
+                var novo = new NovoLancamento(
+                    Tipo, Descricao, valor, categoria.Id, vencimento, Repeticao,
+                    DataFim: MostraDataFim && TemDataFim && DataFim is { } fim ? DateOnly.FromDateTime(fim) : null,
+                    TotalParcelas: IsParcelado ? int.Parse(TotalParcelasTexto.Trim(), PtBr) : null,
+                    ParcelaAtual: IsParcelado ? int.Parse(ParcelaAtualTexto.Trim(), PtBr) : 1,
+                    JaPago: JaPago,
+                    Observacao: Observacao);
+                await Task.Run(() => lancamentos.CriarAsync(novo));
+            }
+            else
+            {
+                var alteracao = new AlteracaoLancamento(Descricao, valor, categoria.Id, vencimento, Observacao);
+                var (id, escopo) = (_id, _escopo);
+                await Task.Run(() => edicao.EditarAsync(id, alteracao, escopo));
+            }
+            Concluir(true);
+        }
+        catch (RegraNegocioException ex)
+        {
+            MensagemErro = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "Formulario.Salvar");
+            MensagemErro = SincronizadorCelular.MensagemErroInesperado;
+        }
+        finally
+        {
+            Salvando = false;
+        }
+    }
+
+    [RelayCommand]
+    private void Cancelar() => Concluir(false);
+
+    private void Concluir(bool salvo)
+    {
+        try { Concluido?.Invoke(this, salvo); }
+        catch (Exception ex) { Registro.Erro(ex, "Formulario.Concluido"); }
+    }
+}

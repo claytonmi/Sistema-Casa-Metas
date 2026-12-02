@@ -63,6 +63,12 @@ public static class MauiProgram
         s.AddSingleton<Func<string>>(() => NomeAparelho());
 
         s.AddSingleton<SincronizacaoViewModel>();
+        s.AddSingleton<ConsultaLancamentosCelular>();
+        s.AddSingleton<LancamentosViewModel>();
+        s.AddTransient<LancamentoFormularioViewModel>();
+        s.AddTransient<DarBaixaViewModel>();
+        s.AddSingleton<Func<LancamentoFormularioViewModel>>(sp => sp.GetRequiredService<LancamentoFormularioViewModel>);
+        s.AddSingleton<Func<DarBaixaViewModel>>(sp => sp.GetRequiredService<DarBaixaViewModel>);
         s.AddTransient<VincularViewModel>();
         s.AddTransient<VincularPage>();
         s.AddTransient<AppShell>();

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Financas.Mobile.ViewModels"
+             x:Class="Financas.Mobile.Views.DarBaixaPage"
+             x:DataType="vm:DarBaixaViewModel"
+             Title="{Binding Titulo}"
+             Shell.TabBarIsVisible="False">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="6">
+            <Label Text="{Binding Descricao}" FontSize="16" FontAttributes="Bold" Margin="0,0,0,8" />
+
+            <Label Text="{Binding RotuloData}" />
+            <DatePicker Date="{Binding Data}" Format="dd/MM/yyyy" />
+
+            <Label Text="{Binding RotuloValor}" />
+            <Entry Text="{Binding ValorTexto}" Keyboard="Numeric" Placeholder="0,00" />
+            <Label Text="{Binding ErroValor}" IsVisible="{Binding TemErroValor}" FontSize="12" TextColor="#D13438" />
+
+            <Label Text="{Binding MensagemErro}" IsVisible="{Binding TemMensagemErro}" TextColor="#D13438" Margin="0,8,0,0" />
+
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,12,0,0">
+                <Button Text="Cancelar" Command="{Binding CancelarCommand}"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                        TextColor="{AppThemeBinding Light={StaticResource Black}, Dark={StaticResource White}}" />
+                <Button Grid.Column="1" Text="Confirmar" Command="{Binding SalvarCommand}" />
+            </Grid>
+            <ActivityIndicator IsRunning="{Binding Salvando}" IsVisible="{Binding Salvando}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

@@ -3,6 +3,9 @@ namespace Financas.Mobile.Infra;
 public interface IDialogos
 {
     Task<bool> ConfirmarAsync(string titulo, string mensagem, string sim, string nao);
+    Task AvisarAsync(string titulo, string mensagem);
+    /// <summary>Menu de opções; devolve o texto da opção tocada, ou null se cancelou.</summary>
+    Task<string?> EscolherAsync(string titulo, IReadOnlyList<string> opcoes);
     /// <summary>Pede a câmera; se negada, explica para que serve e oferece abrir as configurações.</summary>
     Task<bool> GarantirCameraAsync();
 }
@@ -16,6 +19,16 @@ public sealed class Dialogos(Navegacao navegacao) : IDialogos
 
     public Task<bool> ConfirmarAsync(string titulo, string mensagem, string sim, string nao) =>
         MainThread.InvokeOnMainThreadAsync(() => Pagina.DisplayAlertAsync(titulo, mensagem, sim, nao));
+
+    public Task AvisarAsync(string titulo, string mensagem) =>
+        MainThread.InvokeOnMainThreadAsync(() => Pagina.DisplayAlertAsync(titulo, mensagem, "OK"));
+
+    public Task<string?> EscolherAsync(string titulo, IReadOnlyList<string> opcoes) =>
+        MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            var escolha = await Pagina.DisplayActionSheetAsync(titulo, "Cancelar", null, [.. opcoes]);
+            return escolha is not null && opcoes.Contains(escolha) ? escolha : null;
+        });
 
     public Task<bool> GarantirCameraAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
     {

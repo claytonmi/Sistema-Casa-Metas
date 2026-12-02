@@ -2,11 +2,112 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:views="clr-namespace:Financas.Mobile.Views"
+             xmlns:vm="clr-namespace:Financas.Mobile.ViewModels"
              x:Class="Financas.Mobile.Views.LancamentosPage"
+             x:DataType="vm:LancamentosViewModel"
              Title="Lançamentos">
-    <!-- Lista do mês, filtros e formulário: Tarefa 12 (respeitar SincronizacaoViewModel.SomenteLeitura). -->
-    <Grid RowDefinitions="Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
         <views:BarraStatusView />
-        <Label Grid.Row="1" Text="Lançamentos em breve." HorizontalOptions="Center" VerticalOptions="Center" />
+
+        <!-- ‹ mês › -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Padding="8,4">
+            <Button Text="‹" FontSize="22" Padding="12,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
+                    Command="{Binding MesAnteriorCommand}" IsEnabled="{Binding MesHabilitado}"
+                    SemanticProperties.Description="Mês anterior" />
+            <Label Grid.Column="1" Text="{Binding TituloMes}" FontSize="18" FontAttributes="Bold"
+                   HorizontalOptions="Center" VerticalOptions="Center" />
+            <Button Grid.Column="2" Text="›" FontSize="22" Padding="12,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
+                    Command="{Binding ProximoMesCommand}" IsEnabled="{Binding MesHabilitado}"
+                    SemanticProperties.Description="Próximo mês" />
+        </Grid>
+
+        <!-- Filtros -->
+        <ScrollView Grid.Row="2" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+            <HorizontalStackLayout Spacing="6" Padding="8,0,8,6" BindableLayout.ItemsSource="{Binding Filtros}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="vm:OpcaoFiltro">
+                        <Border Padding="12,6" StrokeThickness="1" StrokeShape="RoundRectangle 16"
+                                Stroke="{AppThemeBinding Light={StaticResource Gray300}, Dark={StaticResource Gray500}}">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding Selecionado}" Value="True">
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Escolher}" CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{Binding Texto}" FontSize="13">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding Selecionado}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Border>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </HorizontalStackLayout>
+        </ScrollView>
+
+        <!-- Avisos: filtro de qualquer mês, somente leitura / sem usuário, resultado da última ação -->
+        <VerticalStackLayout Grid.Row="3" Padding="12,0" Spacing="2">
+            <Label Text="{Binding AvisoFiltro}" IsVisible="{Binding TemAvisoFiltro}" FontSize="13" FontAttributes="Bold" TextColor="#C77700" />
+            <Label Text="{Binding Dica}" IsVisible="{Binding TemDica}" FontSize="13"
+                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+            <Label Text="{Binding Aviso}" IsVisible="{Binding TemAviso}" FontSize="13" FontAttributes="Bold" TextColor="#C77700" />
+        </VerticalStackLayout>
+
+        <!-- Lista -->
+        <CollectionView Grid.Row="4" ItemsSource="{Binding Itens}" SelectionMode="None">
+            <CollectionView.EmptyView>
+                <Grid>
+                    <Label Text="{Binding TextoVazio}" IsVisible="{Binding Vazio}" Margin="24"
+                           HorizontalOptions="Center" VerticalOptions="Start"
+                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                </Grid>
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:LancamentoItem">
+                    <Grid Padding="12,8" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10">
+                        <Grid.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Abrir}" CommandParameter="{Binding .}" />
+                        </Grid.GestureRecognizers>
+                        <Ellipse Grid.RowSpan="3" WidthRequest="12" HeightRequest="12" VerticalOptions="Start" Margin="0,5,0,0"
+                                 Fill="{Binding CorCategoria}" />
+                        <HorizontalStackLayout Grid.Column="1" Spacing="6">
+                            <Label Text="{Binding Descricao}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                            <Label Text="{Binding Parcela}" IsVisible="{Binding TemParcela}" FontSize="12" Opacity="0.7" VerticalOptions="Center" />
+                            <Label Text="↻" IsVisible="{Binding TemRecorrencia}" FontSize="12" Opacity="0.7" VerticalOptions="Center"
+                                   SemanticProperties.Description="Repete" />
+                        </HorizontalStackLayout>
+                        <Label Grid.Column="2" Text="{Binding ValorTexto}" TextColor="{Binding CorValor}" FontAttributes="Bold"
+                               HorizontalTextAlignment="End" />
+                        <Label Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" FontSize="12" Text="{Binding CategoriaNome}"
+                               TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+                        <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto">
+                            <Label Text="{Binding Detalhe}" FontSize="12">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding Vencido}" Value="True">
+                                        <Setter Property="TextColor" Value="#D13438" />
+                                        <Setter Property="FontAttributes" Value="Bold" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                            <Label Grid.Column="1" Text="{Binding Por}" IsVisible="{Binding TemPor}" FontSize="12" FontAttributes="Italic"
+                                   TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                        </Grid>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <ActivityIndicator Grid.Row="4" IsRunning="{Binding Carregando}" IsVisible="{Binding Carregando}"
+                           HorizontalOptions="Center" VerticalOptions="Start" Margin="0,24,0,0" />
+
+        <!-- (+) lançar -->
+        <Button Grid.Row="4" Text="+" FontSize="28" WidthRequest="60" HeightRequest="60" CornerRadius="30" Padding="0"
+                HorizontalOptions="End" VerticalOptions="End" Margin="0,0,20,20"
+                Command="{Binding NovoCommand}" IsEnabled="{Binding PodeLancar}"
+                SemanticProperties.Description="Novo lançamento" />
     </Grid>
 </ContentPage>

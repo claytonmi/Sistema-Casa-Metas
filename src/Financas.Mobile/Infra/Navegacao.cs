@@ -13,6 +13,10 @@ public interface INavegacao
     Task<string?> LerQrAsync();
     Task AbrirNoNavegadorAsync(Uri url);
     Task NaUiAsync(Action acao);
+    /// <summary>Abre uma tela por cima da aba atual (formulário, baixa); ela se fecha com <see cref="FecharAsync"/>.</summary>
+    Task AbrirAsync(Func<Page> criar);
+    /// <summary>Fecha a tela aberta por <see cref="AbrirAsync"/>, se ela ainda for a do topo.</summary>
+    Task FecharAsync(Page pagina);
 }
 
 public sealed class Navegacao(IServiceProvider servicos) : INavegacao
@@ -54,6 +58,18 @@ public sealed class Navegacao(IServiceProvider servicos) : INavegacao
     public Task AbrirNoNavegadorAsync(Uri url) => MainThread.InvokeOnMainThreadAsync(() => Launcher.Default.OpenAsync(url));
 
     public Task NaUiAsync(Action acao) => MainThread.InvokeOnMainThreadAsync(acao);
+
+    public Task AbrirAsync(Func<Page> criar) => MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+        if (Janela?.Page?.Navigation is not { } nav) return;
+        await nav.PushAsync(criar());
+    });
+
+    public Task FecharAsync(Page pagina) => MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+        // Só tira a página se ela ainda for a do topo da pilha da aba (o Voltar pode já tê-la fechado).
+        if (pagina.Navigation.NavigationStack.LastOrDefault() == pagina) await pagina.Navigation.PopAsync();
+    });
 
     /// <summary>Tira a tela "Sincronizando…" da raiz antiga, troca a raiz e a repõe se ainda estiver sincronizando.</summary>
     private Task TrocarRaizAsync(Func<Page> criar) => MainThread.InvokeOnMainThreadAsync(async () =>
