@@ -103,6 +103,37 @@ public class ServicoSincronizacaoPcTests
     }
 
     [Fact]
+    public async Task Processar_CategoriaEUsuarioAusentesUsadosPeloLancamento_SaoInseridosSemSobrescreverExistentes()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var disp = await DispositivoAsync(banco);
+        var (catExistente, usu) = await BasicosAsync(banco);
+        string nomeExistente;
+        await using (var uow = await banco.Fabrica.CriarAsync()) nomeExistente = (await uow.Categorias.ObterAsync(catExistente))!.Nome;
+
+        var nova = new Categoria { Id = Guid.NewGuid(), Nome = "Pets", Tipo = TipoLancamento.Despesa, Cor = "#123456", AlteradoEm = AgoraCelular };
+        var caio = new Usuario { Id = Guid.NewGuid(), Nome = "Caio", AlteradoEm = AgoraCelular };
+        var alterada = new Categoria { Id = catExistente, Nome = "Hackeada", Tipo = TipoLancamento.Despesa, Cor = "#000000", AlteradoEm = AgoraCelular.AddDays(1) };
+        var comNovas = LancCelular(disp, nova.Id, caio.Id, new DateOnly(2026, 12, 5), "Ração");
+        var comExistente = LancCelular(disp, catExistente, usu, new DateOnly(2026, 12, 5), "Feira");
+        // Categoria nova que nenhum registro do lote usa: continua ignorada.
+        var solta = new Categoria { Id = Guid.NewGuid(), Nome = "Solta", Tipo = TipoLancamento.Despesa, Cor = "#000000", AlteradoEm = AgoraCelular };
+
+        await Servico(banco).ProcessarAsync(Pedido(disp, await EpocaAsync(banco), await UltimaVersaoAsync(banco),
+            nova, caio, alterada, solta, comNovas, comExistente));
+
+        await using var leitura = await banco.Fabrica.CriarAsync();
+        var cat = await leitura.Categorias.ObterAsync(nova.Id);
+        Assert.Equal(("Pets", "#123456"), (cat!.Nome, cat.Cor));
+        Assert.True(cat.Versao > 0);
+        Assert.Equal("Caio", (await leitura.Usuarios.ObterAsync(caio.Id))!.Nome);
+        Assert.Equal(nomeExistente, (await leitura.Categorias.ObterAsync(catExistente))!.Nome);
+        Assert.Null(await leitura.Categorias.ObterIncluindoExcluidosAsync(solta.Id));
+        Assert.NotNull(await LerAsync(banco, comNovas.Id));
+        Assert.NotNull(await LerAsync(banco, comExistente.Id));
+    }
+
+    [Fact]
     public async Task Processar_IgnoraCategoriaVindaDoCelular()
     {
         await using var banco = await BancoTeste.CriarAsync();

@@ -280,6 +280,83 @@ public sealed class RedeTests : IDisposable
             transporte.SincronizarAsync(new PedidoSync(Protocolo.Versao, id, Guid.Empty, 0, DateTime.UtcNow, []), Limite()));
     }
 
+    [Fact]
+    public async Task Sync_EnderecoQueNaoAtende_DesisteNaConexaoBemAntesDos15s()
+    {
+        // 192.0.2.1 (TEST-NET-1, RFC 5737) nunca responde: sem o limite de conexão, o celular esperaria os 15 s inteiros.
+        var id = Guid.NewGuid();
+        var transporte = new TransporteHttp(new Uri("http://192.0.2.1:47800/"), id, new byte[32]);
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAsync<PcNaoEncontradoException>(() =>
+            transporte.SincronizarAsync(new PedidoSync(Protocolo.Versao, id, Guid.Empty, 0, DateTime.UtcNow, []), Limite()));
+        Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(8), $"Demorou {relogio.Elapsed}.");
+    }
+
+    [Fact]
+    public async Task Cliente_Recebe400_ErroDePedidoNaoPcNaoEncontrado()
+    {
+        await using var pc = await PcFalsoAsync(400, "");
+        var id = Guid.NewGuid();
+        var ex1 = await Assert.ThrowsAsync<ErroSyncException>(() => new TransporteHttp(Endereco(pc), id, new byte[32])
+            .SincronizarAsync(new PedidoSync(Protocolo.Versao, id, Guid.Empty, 0, DateTime.UtcNow, []), Limite()));
+        Assert.Equal(new ErroSync("pedido", "Pedido inválido. Atualize o app e tente de novo."), ex1.Erro);
+
+        var convite = new Convite(Endereco(pc), Guid.NewGuid(), "Casa", Guid.NewGuid(), "codigo");
+        var ex2 = await Assert.ThrowsAsync<ErroSyncException>(() => new ClienteVinculo().VincularAsync(convite, "Moto G", Limite()));
+        Assert.Equal("pedido", ex2.Erro.Codigo);
+    }
+
+    /// <summary>Kestrel que responde 200 com uma resposta cifrada pela chave certa, mas para outro pedido (repetição).</summary>
+    private static async Task<WebApplication> PcRepetidorAsync(byte[] chave, Guid dispositivo, Func<byte[]> aad)
+    {
+        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+        builder.WebHost.UseKestrelCore().ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0));
+        var app = builder.Build();
+        app.Run(async ctx =>
+        {
+            var resposta = new RespostaSync(Guid.NewGuid(), 1, DateTime.UtcNow, [], null, null);
+            var corpo = Envelope.Cifrar(chave, aad(), System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(resposta));
+            ctx.Response.StatusCode = 200;
+            await ctx.Response.Body.WriteAsync(corpo);
+        });
+        await app.StartAsync();
+        return app;
+    }
+
+    [Fact]
+    public async Task Sync_RespostaCifradaParaOutroPedido_ERecusadaPeloCelular()
+    {
+        var id = Guid.NewGuid();
+        var chave = Chaves.DerivarDispositivo(new byte[32], id);
+        var pedido = new PedidoSync(Protocolo.Versao, id, Guid.Empty, 0, DateTime.UtcNow, []);
+
+        // Resposta gravada de outro pedido (outro nonce): mesma chave, não serve.
+        await using (var pc = await PcRepetidorAsync(chave, id, () => TransporteHttp.AadResposta(id, Guid.NewGuid())))
+            await Assert.ThrowsAsync<PcNaoEncontradoException>(() =>
+                new TransporteHttp(Endereco(pc), id, chave).SincronizarAsync(pedido, Limite()));
+
+        // Nem uma resposta cifrada só com o AAD do pedido (sem nonce).
+        await using (var pc = await PcRepetidorAsync(chave, id, () => TransporteHttp.Aad(id)))
+            await Assert.ThrowsAsync<PcNaoEncontradoException>(() =>
+                new TransporteHttp(Endereco(pc), id, chave).SincronizarAsync(pedido, Limite()));
+    }
+
+    [Fact]
+    public async Task Sync_PedidoSemNonce_400()
+    {
+        await using var s = await ServidorTeste.CriarAsync();
+        var c = s.Cenario;
+        await using var cel = await c.NovoCelularAsync(c.Ana, sincronizar: false);
+        var id = (await cel.Sync.ObterEstadoAsync()).DispositivoId!.Value;
+        var chave = Chaves.DerivarDispositivo(await s.Familia.ObterChaveAsync(), id);
+        var pedido = new PedidoSync(Protocolo.Versao, id, Guid.Empty, 0, DateTime.UtcNow, []); // Nonce vazio
+        var corpo = Envelope.Cifrar(chave, TransporteHttp.Aad(id), System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(pedido));
+
+        using var http = Http();
+        using var r = await PostAsync(http, new Uri(s.BaseUrl, "/sync"), TransporteHttp.CabecalhoDispositivo, id.ToString(), corpo);
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
     // ---------------------------------------------------------------- /vincular
 
     [Fact]

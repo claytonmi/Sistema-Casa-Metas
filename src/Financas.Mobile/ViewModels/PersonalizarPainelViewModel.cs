@@ -92,9 +92,17 @@ public partial class PersonalizarPainelViewModel(PainelService painel) : Observa
         }
     }
 
+    /// <summary>Mostrado ao tentar salvar sem a lista carregada: gravar a lista vazia apagaria o painel.</summary>
+    public const string MensagemNaoCarregado = "Não foi possível carregar o painel. Volte e abra Personalizar de novo.";
+
     [RelayCommand]
     private Task SalvarAsync()
     {
+        if (Itens.Count == 0)
+        {
+            MensagemErro = MensagemNaoCarregado;
+            return Task.CompletedTask;
+        }
         var linhas = InicioCelular.ParaSalvar(Itens.Select(i => new ItemPainelCelular(i.Tipo, i.Visivel, i.Tamanho)));
         return GravarAsync(() => painel.SalvarAsync(linhas));
     }

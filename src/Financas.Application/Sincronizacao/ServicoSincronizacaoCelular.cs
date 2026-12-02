@@ -9,11 +9,15 @@ namespace Financas.Application.Sincronizacao;
 /// <param name="UltimaSincronizacao">Última sincronização bem-sucedida (UTC), inclusive quando esta falhou.</param>
 /// <param name="AvisoRelogio">O relógio do celular difere do PC em mais de 5 minutos.</param>
 public record ResultadoSync(
-    bool Sucesso, DateTime? UltimaSincronizacao, bool AvisoRelogio, int? VersaoAppDisponivel, string? TokenDownloadApp, string? Erro);
+    bool Sucesso, DateTime? UltimaSincronizacao, bool AvisoRelogio, int? VersaoAppDisponivel, string? TokenDownloadApp, string? Erro)
+{
+    /// <summary>Depois de um sucesso: lançamentos e regras que o PC não aceitou e continuam na fila de envio.</summary>
+    public int NaoAceitas { get; init; }
+}
 
 /// <summary>
 /// Lado celular da sincronização (spec §8.3). O PC é a autoridade: o que ele devolve é gravado como veio, sem
-/// mesclagem no celular. A UI bloqueia edições durante a chamada, então não há alterações locais concorrentes.
+/// mesclagem no celular — exceto um lançamento ou regra editado aqui depois de o pedido sair, que não é sobrescrito.
 /// </summary>
 public class ServicoSincronizacaoCelular(
     IUnitOfWorkFactory fabrica, IRelogio relogio, RecorrenciaService recorrencias, IContextoSincronizacao contexto)
@@ -40,7 +44,7 @@ public class ServicoSincronizacaoCelular(
             // Sem época (primeira sincronização ou vínculo refeito): tudo o que o celular tem vai já nesta rodada.
             var enviouTudo = estado.Epoca is null;
             if (enviouTudo) await MarcarTudoPendenteAsync();
-            var (resposta, agoraCelular) = await RodadaAsync(
+            var (resposta, agoraCelular, enviados) = await RodadaAsync(
                 t, dispositivo, estado.Epoca ?? Guid.Empty, enviouTudo ? 0 : estado.Cursor, reenvioDeEpoca: enviouTudo, ct);
 
             if (!enviouTudo && resposta.Epoca != estado.Epoca)
@@ -51,14 +55,17 @@ public class ServicoSincronizacaoCelular(
                 // No máximo uma rodada extra: a segunda resposta é aplicada mesmo que a época mude de novo.
                 await MarcarTudoPendenteAsync();
                 ct.ThrowIfCancellationRequested();
-                (resposta, agoraCelular) = await RodadaAsync(t, dispositivo, resposta.Epoca, 0, reenvioDeEpoca: true, ct);
+                (resposta, agoraCelular, enviados) = await RodadaAsync(t, dispositivo, resposta.Epoca, 0, reenvioDeEpoca: true, ct);
             }
 
-            var ultima = await AplicarRespostaAsync(resposta);
+            var ultima = await AplicarRespostaAsync(resposta, enviados);
             await recorrencias.CompletarJanelaAsync();
 
             var aviso = (ConversorRegistros.ParaUtc(resposta.AgoraPcUtc) - agoraCelular).Duration() > ToleranciaRelogio;
-            return new ResultadoSync(true, ultima, aviso, resposta.VersaoAppDisponivel, resposta.TokenDownloadApp, null);
+            return new ResultadoSync(true, ultima, aviso, resposta.VersaoAppDisponivel, resposta.TokenDownloadApp, null)
+            {
+                NaoAceitas = await PendentesAsync()
+            };
         }
         catch (PcNaoEncontradoException)
         {
@@ -77,7 +84,7 @@ public class ServicoSincronizacaoCelular(
         }
     }
 
-    /// <summary>Lançamentos e regras ainda não aceitos pelo PC (categorias e usuários nunca sobem).</summary>
+    /// <summary>Lançamentos e regras ainda não aceitos pelo PC (categorias e usuários não contam: quem cuida deles é o PC).</summary>
     public async Task<int> PendentesAsync()
     {
         await using var uow = await fabrica.CriarAsync();
@@ -134,24 +141,42 @@ public class ServicoSincronizacaoCelular(
 
     private static ResultadoSync Falha(EstadoSincronizacao estado, string erro) => new(false, estado.Ultima, false, null, null, erro);
 
-    private async Task<(RespostaSync Resposta, DateTime AgoraCelular)> RodadaAsync(
+    /// <returns>
+    /// A resposta, a hora do celular no pedido e o AlteradoEm (ticks UTC) de cada lançamento e regra enviados — a foto
+    /// usada ao aplicar a resposta para não sobrescrever o que foi editado enquanto o pedido estava fora.
+    /// </returns>
+    private async Task<(RespostaSync Resposta, DateTime AgoraCelular, Dictionary<(string Tipo, Guid Id), long> Enviados)> RodadaAsync(
         ITransporteSincronizacao t, Guid dispositivo, Guid epoca, long cursor, bool reenvioDeEpoca, CancellationToken ct)
     {
         List<RegistroDto> alteracoes;
+        Dictionary<(string Tipo, Guid Id), long> enviados;
         await using (var uow = await fabrica.CriarAsync())
         {
-            // Regras antes de lançamentos; categorias e usuários nunca são enviados. No reenvio de época as versões
-            // guardadas são de outra época (o contador do PC recomeçou) e não significam nada: vão como 0, para que
-            // uma versão antiga alta não passe por "baseada em versão posterior" (ex.: ressuscitar um pago que o PC
-            // excluiu ou estornou depois da restauração).
-            alteracoes = (await uow.Recorrencias.PendentesEnvioAsync()).Select(ConversorRegistros.ParaDto)
-                .Concat((await uow.Lancamentos.PendentesEnvioAsync()).Select(ConversorRegistros.ParaDto))
+            var regras = await uow.Recorrencias.PendentesEnvioAsync();
+            var lancamentos = await uow.Lancamentos.PendentesEnvioAsync();
+            enviados = regras.Cast<EntidadeSincronizavel>().Concat(lancamentos)
+                .ToDictionary(e => (ConversorRegistros.TipoDe(e), e.Id), e => ConversorRegistros.ParaUtc(e.AlteradoEm).Ticks);
+
+            // Categorias e usuários usados pelo que vai subir vão junto: se o PC voltou a um backup anterior a eles, ele
+            // os insere (só quando não existem — nunca sobrescreve, quem cuida deles é o PC) e aceita os lançamentos.
+            var referencias = new List<EntidadeSincronizavel>();
+            foreach (var id in regras.Select(r => r.UsuarioId).Concat(lancamentos.Select(l => l.UsuarioId)).Distinct())
+                if (await uow.Usuarios.ObterIncluindoExcluidosAsync(id) is { } u) referencias.Add(u);
+            foreach (var id in regras.Select(r => r.CategoriaId).Concat(lancamentos.Select(l => l.CategoriaId)).Distinct())
+                if (await uow.Categorias.ObterIncluindoExcluidosAsync(id) is { } c) referencias.Add(c);
+
+            // Usuários e categorias, depois regras, depois lançamentos. No reenvio de época as versões guardadas são de
+            // outra época (o contador do PC recomeçou) e não significam nada: vão como 0, para que uma versão antiga
+            // alta não passe por "baseada em versão posterior" (ex.: ressuscitar um pago que o PC excluiu ou estornou
+            // depois da restauração).
+            alteracoes = referencias.Concat(regras).Concat(lancamentos)
+                .Select(ConversorRegistros.ParaDto)
                 .Select(d => reenvioDeEpoca ? d with { Versao = 0 } : d)
                 .ToList();
         }
         var agora = ConversorRegistros.ParaUtc(relogio.AgoraUtc);
         var resposta = await t.SincronizarAsync(new PedidoSync(Protocolo.Versao, dispositivo, epoca, cursor, agora, alteracoes), ct);
-        return (resposta, agora);
+        return (resposta, agora, enviados);
     }
 
     /// <summary>
@@ -170,8 +195,10 @@ public class ServicoSincronizacaoCelular(
     /// <summary>
     /// Grava cada registro recebido como o PC o mandou (Versao e carimbos inclusive) e o tira da fila de envio; o que o
     /// PC não devolveu continua pendente. GeradoAte é local e não muda. Cursor, época e hora na mesma transação.
+    /// Lançamento ou regra alterado no celular depois de o pedido sair (pendente, e não enviado ou com outro
+    /// AlteradoEm em <paramref name="enviados"/>) não é sobrescrito: continua pendente e sobe na próxima.
     /// </summary>
-    private async Task<DateTime> AplicarRespostaAsync(RespostaSync resposta)
+    private async Task<DateTime> AplicarRespostaAsync(RespostaSync resposta, IReadOnlyDictionary<(string Tipo, Guid Id), long> enviados)
     {
         var agora = ConversorRegistros.ParaUtc(relogio.AgoraUtc);
         await using var uow = await fabrica.CriarAsync();
@@ -197,6 +224,10 @@ public class ServicoSincronizacaoCelular(
 
                 if (local is not null)
                 {
+                    if (local is Lancamento or Recorrencia && local.PendenteEnvio
+                        && (!enviados.TryGetValue((d.Tipo, d.Id), out var enviadoEm)
+                            || enviadoEm != ConversorRegistros.ParaUtc(local.AlteradoEm).Ticks))
+                        continue;
                     ConversorRegistros.AplicarEm(d, local);
                     local.PendenteEnvio = false;
                     continue;

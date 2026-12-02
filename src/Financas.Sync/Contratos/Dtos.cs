@@ -10,7 +10,7 @@ public record RegistroDto(
 
 public record PedidoSync(
     int VersaoProtocolo, Guid DispositivoId, Guid Epoca, long Cursor,
-    DateTime AgoraCelularUtc, IReadOnlyList<RegistroDto> Alteracoes);
+    DateTime AgoraCelularUtc, IReadOnlyList<RegistroDto> Alteracoes, Guid Nonce = default);
 
 public record RespostaSync(
     Guid Epoca, long NovoCursor, DateTime AgoraPcUtc, IReadOnlyList<RegistroDto> Registros,
@@ -20,5 +20,5 @@ public record PedidoVinculo(Guid FamiliaId, Guid UsuarioId, string NomeAparelho)
 
 public record RespostaVinculo(Guid DispositivoId, byte[] ChaveDispositivo, string NomeFamilia, string NomeUsuario);
 
-/// <summary>Codigo: "protocolo" | "revogado" | "familia" | "invalido" | "servidor" (erro inesperado no PC).</summary>
+/// <summary>Codigo: "protocolo" | "revogado" | "familia" | "invalido" | "servidor" (erro inesperado no PC) | "pedido" (400: pedido mal formado).</summary>
 public record ErroSync(string Codigo, string Mensagem);

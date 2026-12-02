@@ -18,6 +18,10 @@ public static class DecisaoMesclagem
 
         if (recebido.Gerado) return false;
 
+        // Uma ocorrência gerada e nunca editada não é alteração de ninguém: perde para uma edição real mesmo com um
+        // carimbo posterior (ex.: relógio do aparelho que a gerou adiantado). As regras do pagamento continuam valendo.
+        if (loc.Gerado) maisRecente = true;
+
         var recPago = ConversorRegistros.StatusDe(recebido) == StatusLancamento.Pago && !recebido.Excluido;
         var locPago = loc.Status == StatusLancamento.Pago && !loc.Excluido;
 

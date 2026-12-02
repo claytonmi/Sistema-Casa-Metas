@@ -92,6 +92,29 @@ public class DecisaoMesclagemTests
         Assert.Equal(esperado, DecisaoMesclagem.Aplicar(recebido, local));
     }
 
+    [Fact]
+    public void LocalGeradoNuncaEditado_PerdeParaEdicaoReal_MesmoComRelogioAdiantado()
+    {
+        var id = Guid.NewGuid();
+        // A ocorrência gerada no PC ficou com um carimbo "do futuro" (relógio do PC adiantado).
+        var local = Lanc(id, Pend, false, Normal, 5, 0, 60, Pc, gerado: true);
+        var editado = ConversorRegistros.ParaDto(Lanc(id, Pend, false, Normal, 5, 0, 0, Celular));
+        Assert.True(DecisaoMesclagem.Aplicar(editado, local));
+
+        // Outra cópia gerada (não é edição real) continua não vencendo.
+        var gerado = ConversorRegistros.ParaDto(Lanc(id, Pend, false, Normal, 5, 0, 90, Celular, gerado: true));
+        Assert.False(DecisaoMesclagem.Aplicar(gerado, local));
+    }
+
+    [Fact]
+    public void LocalGerado_EdicaoRealMaisVelhaQueAlteracaoNaoGerada_SegueUltimoVence()
+    {
+        var id = Guid.NewGuid();
+        var local = Lanc(id, Pend, false, Normal, 5, 0, 60, Pc); // editado de verdade (Gerado falso)
+        var editado = ConversorRegistros.ParaDto(Lanc(id, Pend, false, Normal, 5, 0, 0, Celular));
+        Assert.False(DecisaoMesclagem.Aplicar(editado, local));
+    }
+
     [Theory]
     [InlineData(10, 0, true)]
     [InlineData(0, 10, false)]

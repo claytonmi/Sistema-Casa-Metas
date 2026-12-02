@@ -26,6 +26,8 @@ public sealed class RedeFalsa(Cenario cenario) : IRedeCelular
     public Exception? ErroVinculo { get; set; }
     /// <summary>Endereços que "não respondem".</summary>
     public HashSet<Uri> Mudos { get; } = [];
+    /// <summary>Endereços que respondem 401 (PC que não conhece a chave deste celular).</summary>
+    public HashSet<Uri> Recusam { get; } = [];
     public TransporteMemoria Transporte { get; } = new(cenario.ServicoPc);
 
     public async Task<Uri?> ProcurarPcAsync(Guid familiaId, TimeSpan espera, CancellationToken ct)
@@ -40,6 +42,8 @@ public sealed class RedeFalsa(Cenario cenario) : IRedeCelular
     {
         Transportes.Add(pc);
         if (ErroTransporte is { } erro) return new TransporteComErro(erro);
+        if (Recusam.Contains(pc))
+            return new TransporteComErro(new ErroSyncException(new ErroSync("invalido", TransporteHttp.MensagemNaoReconhecido)));
         return Mudos.Contains(pc) ? new TransporteComErro(new PcNaoEncontradoException("mudo")) : Transporte;
     }
 
@@ -66,6 +70,11 @@ public sealed class CofreMemoria : ICofreChaves
     }
 }
 
+public sealed class ConectividadeFalsa : IConectividade
+{
+    public bool TemRedeLocal { get; set; } = true;
+}
+
 public sealed class DispositivoTeste(BancoTeste banco) : IDispositivoLocal
 {
     public void Definir(Guid? dispositivoId) => banco.Contexto.DispositivoId = dispositivoId;
@@ -80,6 +89,7 @@ public sealed class AppCelular : IAsyncDisposable
     public required UsuarioVinculado Usuario { get; init; }
     public required CofreMemoria Cofre { get; init; }
     public required RedeFalsa Rede { get; set; }
+    public required ConectividadeFalsa Conectividade { get; init; }
     public LancamentoService Lancamentos => new(Banco.Fabrica, Banco.Relogio, Usuario);
 
     public static async Task<AppCelular> CriarAsync(Cenario c, BancoTeste? banco = null)
@@ -88,11 +98,13 @@ public sealed class AppCelular : IAsyncDisposable
         var servico = new ServicoSincronizacaoCelular(banco.Fabrica, banco.Relogio, new RecorrenciaService(banco.Fabrica, banco.Relogio), banco.Contexto);
         var usuario = new UsuarioVinculado();
         var cofre = new CofreMemoria();
+        var conectividade = new ConectividadeFalsa();
         AppCelular app = null!;
         app = new AppCelular
         {
-            Banco = banco, Servico = servico, Usuario = usuario, Cofre = cofre, Rede = new RedeFalsa(c),
-            Sincronizador = new SincronizadorCelular(servico, new RedeIndireta(() => app.Rede), cofre, banco.Fabrica, new DispositivoTeste(banco), usuario)
+            Banco = banco, Servico = servico, Usuario = usuario, Cofre = cofre, Rede = new RedeFalsa(c), Conectividade = conectividade,
+            Sincronizador = new SincronizadorCelular(
+                servico, new RedeIndireta(() => app.Rede), cofre, banco.Fabrica, new DispositivoTeste(banco), usuario, conectividade)
         };
         return app;
     }
@@ -180,7 +192,7 @@ public class SincronizadorCelularTests
         // "Reabrir o app": contexto e usuário vazios, mesmo banco.
         app.Banco.Contexto.DispositivoId = null;
         var reaberto = new UsuarioVinculado();
-        var sinc = new SincronizadorCelular(app.Servico, app.Rede, app.Cofre, app.Banco.Fabrica, new DispositivoTeste(app.Banco), reaberto);
+        var sinc = new SincronizadorCelular(app.Servico, app.Rede, app.Cofre, app.Banco.Fabrica, new DispositivoTeste(app.Banco), reaberto, app.Conectividade);
         await sinc.CarregarAsync();
 
         Assert.Equal(dispositivo, app.Banco.Contexto.DispositivoId);
@@ -349,6 +361,73 @@ public class SincronizadorCelularTests
     }
 
     [Fact]
+    public async Task Sem_wifi_nao_procura_o_pc_e_mostra_pc_nao_encontrado_na_hora()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        await VincularAsync(app, c, c.Ana);
+        var descobertas = app.Rede.Descobertas;
+        var transportes = app.Rede.Transportes.Count;
+        app.Conectividade.TemRedeLocal = false;
+
+        var r = await app.Sincronizador.SincronizarAsync();
+
+        Assert.False(r.Sync.Sucesso);
+        Assert.Equal(ServicoSincronizacaoCelular.MensagemPcNaoEncontrado, r.Sync.Erro);
+        Assert.Equal(descobertas, app.Rede.Descobertas);
+        Assert.Equal(transportes, app.Rede.Transportes.Count);
+        Assert.NotNull(r.Sync.UltimaSincronizacao);
+
+        app.Conectividade.TemRedeLocal = true;
+        Assert.True((await app.Sincronizador.SincronizarAsync()).Sync.Sucesso);
+    }
+
+    [Fact]
+    public async Task Pc_descoberto_que_recusa_a_chave_nao_impede_o_endereco_guardado()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        await VincularAsync(app, c, c.Ana);
+        var intruso = new Uri("http://192.168.0.66:47800/");
+        app.Rede.Descoberto = intruso;
+        app.Rede.Recusam.Add(intruso);
+
+        var r = await app.Sincronizador.SincronizarAsync();
+
+        Assert.True(r.Sync.Sucesso, r.Sync.Erro);
+        Assert.Equal(EnderecoQr, r.Pc);
+        Assert.Equal([intruso, EnderecoQr], app.Rede.Transportes.TakeLast(2));
+        Assert.Equal(EnderecoQr.ToString(), (await app.Servico.ObterEstadoAsync()).Endereco);
+    }
+
+    [Fact]
+    public async Task Recusa_da_chave_so_pede_novo_vinculo_quando_nenhum_candidato_aceita()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        await VincularAsync(app, c, c.Ana);
+        var descoberto = new Uri("http://192.168.0.66:47800/");
+        app.Rede.Descoberto = descoberto;
+
+        // O descoberto (da família) recusa e o guardado não responde: pede novo vínculo.
+        app.Rede.Recusam.Add(descoberto);
+        app.Rede.Mudos.Add(EnderecoQr);
+        var r = await app.Sincronizador.SincronizarAsync();
+        Assert.Equal(TransporteHttp.MensagemNaoReconhecido, r.Sync.Erro);
+        Assert.Equal([descoberto, EnderecoQr], app.Rede.Transportes.TakeLast(2));
+        Assert.Equal(AcaoBarra.VincularDeNovo,
+            BarraStatus.Montar(await app.Servico.ObterEstadoAsync(), r, 0, 1, app.Banco.Relogio.AgoraUtc, TimeZoneInfo.Utc).Acao);
+
+        // Os dois recusam: idem, e o celular não vira "desvinculado".
+        app.Rede.Mudos.Clear();
+        app.Rede.Recusam.Add(EnderecoQr);
+        r = await app.Sincronizador.SincronizarAsync();
+        Assert.Equal(TransporteHttp.MensagemNaoReconhecido, r.Sync.Erro);
+        Assert.Equal([descoberto, EnderecoQr], app.Rede.Transportes.TakeLast(2));
+        Assert.False((await app.Servico.ObterEstadoAsync()).Revogado);
+    }
+
+    [Fact]
     public async Task Sem_chave_no_cofre_pede_para_vincular_de_novo()
     {
         await using var c = await Cenario.CriarAsync();
@@ -510,8 +589,23 @@ public class BarraStatusTests
         new(vinculado ? Guid.NewGuid() : null, vinculado ? Guid.NewGuid() : null, "Casa", Guid.NewGuid(), Pc.ToString(),
             Guid.NewGuid(), 10, ultima, revogado);
 
-    private static ResultadoCelular Ok(bool relogio = false, int? versao = null, string? token = null) =>
-        new(new ResultadoSync(true, Agora, relogio, versao, token, null), Pc);
+    private static ResultadoCelular Ok(bool relogio = false, int? versao = null, string? token = null, int naoAceitas = 0) =>
+        new(new ResultadoSync(true, Agora, relogio, versao, token, null) { NaoAceitas = naoAceitas }, Pc);
+
+    [Theory]
+    [InlineData(1, "1 alteração não aceita pelo computador")]
+    [InlineData(3, "3 alterações não aceitas pelo computador")]
+    public void Alteracoes_que_continuam_pendentes_depois_do_sucesso_aparecem_no_detalhe(int n, string texto)
+    {
+        var b = BarraStatus.Montar(Estado(Agora), Ok(naoAceitas: n), 0, 1, Agora, Brasilia);
+        Assert.Equal("Última sinc.: hoje 19:42", b.Texto);
+        Assert.Equal(texto, b.Detalhe);
+        Assert.False(b.SomenteLeitura);
+
+        var ambos = BarraStatus.Montar(Estado(Agora), Ok(relogio: true, naoAceitas: n), 0, 1, Agora, Brasilia);
+        Assert.Equal(BarraStatus.TextoRelogio + " · " + texto, ambos.Detalhe);
+        Assert.Null(BarraStatus.Montar(Estado(Agora), Ok(), 0, 1, Agora, Brasilia).Detalhe);
+    }
 
     [Fact]
     public void Sucesso_mostra_a_hora_local_de_hoje()

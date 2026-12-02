@@ -42,6 +42,7 @@ public sealed record BarraStatus(string Texto, string? Detalhe, AcaoBarra Acao, 
 
         var avisos = new List<string>();
         if (s.AvisoRelogio) avisos.Add(TextoRelogio);
+        if (s.NaoAceitas > 0) avisos.Add(NaoAceitas(s.NaoAceitas));
         Uri? download = null;
         if (s.VersaoAppDisponivel > versaoApp && !string.IsNullOrEmpty(s.TokenDownloadApp) && ultimo.Pc is { } pc)
         {
@@ -64,4 +65,8 @@ public sealed record BarraStatus(string Texto, string? Detalhe, AcaoBarra Acao, 
     }
 
     private static string Alteracoes(int n) => n == 1 ? "1 alteração não enviada" : $"{n} alterações não enviadas";
+
+    /// <summary>Alterações que continuam na fila depois de uma sincronização aceita (o PC recusou: ex. referência ausente).</summary>
+    public static string NaoAceitas(int n) =>
+        n == 1 ? "1 alteração não aceita pelo computador" : $"{n} alterações não aceitas pelo computador";
 }

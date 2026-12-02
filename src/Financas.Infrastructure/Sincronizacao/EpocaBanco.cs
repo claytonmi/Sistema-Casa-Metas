@@ -20,7 +20,7 @@ public sealed class ArquivoEpoca(string caminhoBanco) : IArquivoEpoca
             if (!File.Exists(Caminho)) return (null, 0);
             linhas = File.ReadAllLines(Caminho);
         }
-        catch (IOException) { return (null, 0); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (null, 0); }
 
         if (linhas.Length == 0 || !Guid.TryParse(linhas[0].Trim(), out var epoca)) return (null, 0);
         var cursor = linhas.Length > 1 && long.TryParse(linhas[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var c)

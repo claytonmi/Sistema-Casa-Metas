@@ -42,3 +42,10 @@ public sealed class UsuarioVinculado : IUsuarioAtual
 
     public void Definir(Guid? id) => _id = id;
 }
+
+/// <summary>Estado da rede do aparelho: sem Wi-Fi (nem cabo), o PC de casa não pode estar ao alcance.</summary>
+public interface IConectividade
+{
+    /// <summary>Há uma rede local (Wi-Fi ou Ethernet) ativa.</summary>
+    bool TemRedeLocal { get; }
+}

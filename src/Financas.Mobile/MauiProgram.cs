@@ -53,6 +53,7 @@ public static class MauiProgram
 
         s.AddSingleton<ICofreChaves, CofreChaves>();
         s.AddSingleton<IRedeCelular, RedeCelular>();
+        s.AddSingleton<IConectividade, ConectividadeCelular>();
         s.AddSingleton<IDispositivoLocal>(sp => new ContextoSincronizacaoCelular(sp.GetRequiredService<ContextoSincronizacao>()));
         s.AddSingleton(sp =>
         {

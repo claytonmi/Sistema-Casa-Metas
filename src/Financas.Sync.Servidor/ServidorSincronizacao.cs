@@ -17,7 +17,7 @@ namespace Financas.Sync.Servidor;
 
 /// <summary>
 /// Servidor HTTP embutido no PC (spec §8.3/§8.4), só com Kestrel e roteamento:
-/// <c>POST /sync</c> (cifrado com a chave do dispositivo), <c>POST /vincular</c> (cifrado com a chave do código, só
+/// <c>POST /sync</c> (cifrado com a chave do dispositivo; a resposta amarra o nonce do pedido no AAD),<c>POST /vincular</c> (cifrado com a chave do código, só
 /// com a janela de vínculo aberta) e <c>GET /app</c> (APK, só com a janela aberta ou com token de download válido).
 /// Os dois POST conferem antes de tudo o cabeçalho em claro <c>X-Protocolo</c>: ausente ou inválido → 400; versão
 /// diferente → 426 com <c>{"versaoPc":N}</c> em claro. Exceção inesperada → 500 vazio e <paramref name="aoErro"/>.
@@ -133,12 +133,14 @@ public sealed class ServidorSincronizacao(
         var aad = TransporteHttp.Aad(id);
         var (ok, pedido) = await LerAsync<PedidoSync>(ctx, chave, aad);
         if (!ok) return;
-        if (pedido is null || pedido.DispositivoId != id || pedido.Alteracoes is null)
+        if (pedido is null || pedido.DispositivoId != id || pedido.Alteracoes is null || pedido.Nonce == Guid.Empty)
         {
             ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
 
+        // A resposta só decifra para este pedido (o nonce dele vai no AAD): não dá para repetir uma resposta antiga.
+        var aadResposta = TransporteHttp.AadResposta(id, pedido.Nonce);
         RespostaSync resposta;
         try
         {
@@ -146,10 +148,10 @@ public sealed class ServidorSincronizacao(
         }
         catch (ErroSyncException ex)
         {
-            await EscreverAsync(ctx, StatusCodes.Status409Conflict, chave, aad, ex.Erro);
+            await EscreverAsync(ctx, StatusCodes.Status409Conflict, chave, aadResposta, ex.Erro);
             return;
         }
-        await EscreverAsync(ctx, StatusCodes.Status200OK, chave, aad, OferecerApp(resposta));
+        await EscreverAsync(ctx, StatusCodes.Status200OK, chave, aadResposta, OferecerApp(resposta));
     }
 
     /// <summary>Com APK disponível, informa a versão e um token de download que vale <see cref="ValidadeToken"/>.</summary>

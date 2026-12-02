@@ -91,11 +91,17 @@ public class ServicoSincronizacaoPc(
         arquivoEpoca.Gravar(nova, await UltimaVersaoAsync(uow));
     }
 
-    /// <summary>Regras antes de lançamentos (chave estrangeira); categorias e usuários do celular são ignorados.</summary>
+    /// <summary>
+    /// Regras antes de lançamentos (chave estrangeira). Categorias e usuários do celular só entram quando faltam no PC
+    /// e algum lançamento ou regra do lote os usa (ex.: PC voltou a um backup anterior a eles); os que o PC tem nunca
+    /// são alterados pelo celular.
+    /// </summary>
     private static async Task AplicarAlteracoesAsync(IUnitOfWork uow, IReadOnlyList<RegistroDto> alteracoes)
     {
         // Se o mesmo registro vier repetido, vale a última ocorrência no lote.
         var unicos = alteracoes.GroupBy(a => (a.Tipo, a.Id)).Select(g => g.Last()).ToList();
+
+        await InserirReferenciasAusentesAsync(uow, unicos);
 
         foreach (var d in unicos.Where(a => a.Tipo == ConversorRegistros.Tipos.Recorrencia))
         {
@@ -127,6 +133,45 @@ public class ServicoSincronizacaoPc(
                 local.VersaoPagamento = versaoPagamento;
             }
         }
+    }
+
+    private static async Task InserirSeAusenteAsync(IUnitOfWork uow, RegistroDto d)
+    {
+        switch (d.Tipo)
+        {
+            case ConversorRegistros.Tipos.Usuario when await uow.Usuarios.ObterIncluindoExcluidosAsync(d.Id) is null:
+                uow.Usuarios.Adicionar((Usuario)ConversorRegistros.Novo(d));
+                break;
+            case ConversorRegistros.Tipos.Categoria when await uow.Categorias.ObterIncluindoExcluidosAsync(d.Id) is null:
+                uow.Categorias.Adicionar((Categoria)ConversorRegistros.Novo(d));
+                break;
+        }
+    }
+
+    /// <summary>Insere os usuários e categorias do lote que faltam no PC e que algum lançamento ou regra do lote usa.</summary>
+    private static async Task InserirReferenciasAusentesAsync(IUnitOfWork uow, List<RegistroDto> unicos)
+    {
+        var usados = new HashSet<Guid>();
+        foreach (var d in unicos)
+        {
+            switch (d.Tipo)
+            {
+                case ConversorRegistros.Tipos.Lancamento:
+                    var l = (Lancamento)ConversorRegistros.Novo(d);
+                    usados.Add(l.CategoriaId);
+                    usados.Add(l.UsuarioId);
+                    break;
+                case ConversorRegistros.Tipos.Recorrencia:
+                    var r = (Recorrencia)ConversorRegistros.Novo(d);
+                    usados.Add(r.CategoriaId);
+                    usados.Add(r.UsuarioId);
+                    break;
+            }
+        }
+
+        foreach (var d in unicos.Where(a => a.Tipo is ConversorRegistros.Tipos.Usuario or ConversorRegistros.Tipos.Categoria))
+            if (usados.Contains(d.Id)) await InserirSeAusenteAsync(uow, d);
+        await uow.SalvarAsync();
     }
 
     /// <summary>

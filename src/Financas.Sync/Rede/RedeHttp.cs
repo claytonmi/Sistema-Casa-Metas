@@ -8,16 +8,26 @@ namespace Financas.Sync.Rede;
 
 /// <summary>
 /// Ida e volta HTTP cifrada, comum ao transporte de sincronização e ao cliente de vínculo. Manda a versão do protocolo
-/// em claro; 426 (versão diferente) e 500 (erro no PC) viram <see cref="ErroSyncException"/> aqui mesmo.
+/// em claro; 426 (versão diferente), 400 (pedido mal formado) e 500 (erro no PC) viram <see cref="ErroSyncException"/>
+/// aqui mesmo.
 /// </summary>
 internal static class RedeHttp
 {
+    /// <summary>Limite da ida e volta inteira.</summary>
     public static readonly TimeSpan Tempo = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Limite só para abrir a conexão: no Wi-Fi de casa o PC atende em milissegundos; um endereço que não atende
+    /// (PC desligado, outra rede) desiste logo em vez de prender a tela pelos 15 s.
+    /// </summary>
+    public static readonly TimeSpan TempoConexao = TimeSpan.FromSeconds(3);
+
+    public const string MensagemPedidoInvalido = "Pedido inválido. Atualize o app e tente de novo.";
 
     public static async Task<(HttpStatusCode Status, byte[] Corpo)> PostarAsync(
         Uri url, string cabecalho, string valor, byte[] corpo, CancellationToken ct)
     {
-        using var http = new HttpClient { Timeout = Tempo };
+        using var http = new HttpClient(new SocketsHttpHandler { ConnectTimeout = TempoConexao }) { Timeout = Tempo };
         using var pedido = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(corpo) };
         pedido.Headers.Add(cabecalho, valor);
         pedido.Headers.Add(Protocolo.CabecalhoVersao, Protocolo.Versao.ToString(CultureInfo.InvariantCulture));
@@ -32,7 +42,7 @@ internal static class RedeHttp
         {
             throw new PcNaoEncontradoException("Sem resposta do computador.", ex);
         }
-        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) // limite de conexão ou da ida e volta
         {
             throw new PcNaoEncontradoException("O computador não respondeu a tempo.", ex);
         }
@@ -42,6 +52,8 @@ internal static class RedeHttp
             throw new ErroSyncException(Protocolo.ErroVersao(Protocolo.Versao, LerVersaoPc(resposta)));
         if (status == HttpStatusCode.InternalServerError)
             throw new ErroSyncException(new ErroSync("servidor", "Erro no computador. Tente de novo."));
+        if (status == HttpStatusCode.BadRequest)
+            throw new ErroSyncException(new ErroSync("pedido", MensagemPedidoInvalido));
         return (status, resposta);
     }
 

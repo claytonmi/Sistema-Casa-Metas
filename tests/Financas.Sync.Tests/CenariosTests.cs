@@ -23,10 +23,17 @@ public sealed class TransporteMemoria(ServicoSincronizacaoPc pc) : ITransporteSi
     public int Chamadas { get; private set; }
     /// <summary>Número da chamada (1, 2, ...) em que o PC "some" antes de receber o pedido.</summary>
     public int? FalharNaChamada { get; set; }
+    /// <summary>Roda depois de o celular montar o pedido e antes de a resposta chegar (uma vez; o teste limpa se quiser).</summary>
+    public Func<Task>? DuranteAChamada { get; set; }
 
     public async Task<RespostaSync> SincronizarAsync(PedidoSync p, CancellationToken ct)
     {
         Chamadas++;
+        if (DuranteAChamada is { } durante)
+        {
+            DuranteAChamada = null;
+            await durante();
+        }
         if (Desligado || Chamadas == FalharNaChamada) throw new PcNaoEncontradoException("Sem resposta do computador.");
         var pedido = Clonar(p);
         Pedidos.Add(pedido);
@@ -620,34 +627,141 @@ public class CenariosTests
     // ---------------------------------------------------------------- casos extras
 
     [Fact]
-    public async Task RegistroNaoEcoadoPeloPc_ContinuaPendenteEReenvia()
+    public async Task RegistroNaoEcoadoPeloPc_ContinuaPendenteEAvisaNaBarra()
     {
         await using var c = await Cenario.CriarAsync();
         var a = await c.NovoCelularAsync(c.Ana);
+        var cat = await CategoriaDespesaAsync(a.Banco);
 
-        // Uma categoria que existe no celular mas (ainda) não no PC.
-        var orfa = new Categoria { Id = Guid.NewGuid(), Nome = "Só no celular", Tipo = TipoLancamento.Despesa, Cor = "#000000" };
+        // Uma regra que existe no celular mas (ainda) não no PC, e que não está na fila de envio.
+        var orfa = new Recorrencia
+        {
+            Id = Guid.NewGuid(), Tipo = TipoRecorrencia.Parcelado, TipoLancamento = TipoLancamento.Despesa, Descricao = "Ração",
+            Valor = 80m, CategoriaId = cat, UsuarioId = c.Ana, DataInicio = Hoje, DiaVencimento = Hoje.Day, TotalParcelas = 2
+        };
         await using (var uow = await a.Banco.Fabrica.CriarAsync())
         {
             uow.AplicandoRemoto = true;
-            uow.Categorias.Adicionar(orfa);
+            uow.Recorrencias.Adicionar(orfa);
             await uow.SalvarAsync();
         }
-        var l = await a.Lancamentos.CriarAsync(Unico(orfa.Id, "Ração", 80m, Hoje.AddDays(1)));
+        var l = Guid.NewGuid();
+        await using (var uow = await a.Banco.Fabrica.CriarAsync())
+        {
+            uow.Lancamentos.Adicionar(new Lancamento
+            {
+                Id = l, Tipo = TipoLancamento.Despesa, Descricao = "Ração", Valor = 80m, CategoriaId = cat, UsuarioId = c.Ana,
+                DataVencimento = Hoje.AddDays(1), RecorrenciaId = orfa.Id, NumeroParcela = 1
+            });
+            await uow.SalvarAsync();
+        }
 
-        await a.SincronizarOkAsync();
+        var r = await a.SincronizarOkAsync();
         Assert.Null(await LancamentoAsync(c.Pc, l));
         Assert.True((await LancamentoAsync(a.Banco, l)).PendenteEnvio);
         Assert.Equal(1, await a.Sync.PendentesAsync());
+        Assert.Equal(1, r.NaoAceitas);
+        var barra = Application.Sincronizacao.Celular.BarraStatus.Montar(
+            await a.Sync.ObterEstadoAsync(), new Application.Sincronizacao.Celular.ResultadoCelular(r, null), 0, 1,
+            a.Relogio.AgoraUtc, TimeZoneInfo.Utc);
+        Assert.Equal("1 alteração não aceita pelo computador", barra.Detalhe);
 
-        // A categoria chega ao PC; o lançamento, reenviado, é aceito.
+        // A regra chega ao PC; o lançamento, reenviado, é aceito.
         await using (var uow = await c.Pc.Fabrica.CriarAsync())
         {
-            uow.Categorias.Adicionar(new Categoria { Id = orfa.Id, Nome = orfa.Nome, Tipo = orfa.Tipo, Cor = orfa.Cor });
+            uow.Recorrencias.Adicionar(new Recorrencia
+            {
+                Id = orfa.Id, Tipo = orfa.Tipo, TipoLancamento = orfa.TipoLancamento, Descricao = orfa.Descricao, Valor = orfa.Valor,
+                CategoriaId = cat, UsuarioId = c.Ana, DataInicio = orfa.DataInicio, DiaVencimento = orfa.DiaVencimento, TotalParcelas = 2
+            });
             await uow.SalvarAsync();
         }
-        await a.SincronizarOkAsync();
+        r = await a.SincronizarOkAsync();
+        Assert.Equal(0, r.NaoAceitas);
         Assert.Equal(80m, (await LancamentoAsync(c.Pc, l)).Valor);
+        await AssertConvergeAsync(c.Pc, a);
+    }
+
+    [Fact]
+    public async Task BancoRestaurado_CategoriaEUsuarioCriadosDepoisDoBackup_ChegamAoPcComOLancamento()
+    {
+        await using var c = await Cenario.CriarAsync();
+        var antiga = await CategoriaDespesaAsync(c.Pc);
+        string nomeAntiga;
+        await using (var uow = await c.Pc.Fabrica.CriarAsync()) nomeAntiga = (await uow.Categorias.ObterAsync(antiga))!.Nome;
+        var a = await c.NovoCelularAsync(c.Ana);
+        var backup = Backup(c);
+
+        // Depois do backup o PC cria uma categoria e um usuário; o celular os recebe e lança com eles.
+        var pets = await new Application.Categorias.CategoriaService(c.Pc.Fabrica).CriarAsync("Pets", TipoLancamento.Despesa, "#123456");
+        var caio = await new UsuarioService(c.Pc.Fabrica).AdicionarAsync("Caio");
+        await a.SincronizarOkAsync();
+        Adiantar(a.Relogio, 10);
+        var l = await new LancamentoService(a.Banco.Fabrica, a.Relogio, new UsuarioFixo(caio))
+            .CriarAsync(Unico(pets, "Ração", 80m, Hoje.AddDays(1)));
+        var l2 = await a.Lancamentos.CriarAsync(Unico(antiga, "Feira", 50m, Hoje.AddDays(1)));
+        // Mudança local numa categoria que o PC tem: não pode subir por cima da do PC.
+        await using (var uow = await a.Banco.Fabrica.CriarAsync())
+        {
+            (await uow.Categorias.ObterAsync(antiga))!.Nome = "Hackeada";
+            await uow.SalvarAsync();
+        }
+
+        // O PC volta ao backup: categoria e usuário somem de lá.
+        await RestaurarAsync(c, backup);
+        await using (var uow = await c.Pc.Fabrica.CriarAsync())
+        {
+            Assert.Null(await uow.Categorias.ObterIncluindoExcluidosAsync(pets));
+            Assert.Null(await uow.Usuarios.ObterIncluindoExcluidosAsync(caio));
+        }
+
+        var r = await a.SincronizarOkAsync();
+
+        Assert.Equal(0, r.NaoAceitas);
+        await using (var uow = await c.Pc.Fabrica.CriarAsync())
+        {
+            var cat = await uow.Categorias.ObterAsync(pets);
+            Assert.Equal(("Pets", TipoLancamento.Despesa, "#123456", true), (cat!.Nome, cat.Tipo, cat.Cor, cat.Ativa));
+            Assert.Equal("Caio", (await uow.Usuarios.ObterAsync(caio))!.Nome);
+            Assert.Equal(nomeAntiga, (await uow.Categorias.ObterAsync(antiga))!.Nome);
+        }
+        var pcL = await LancamentoAsync(c.Pc, l);
+        Assert.Equal((pets, caio, 80m), (pcL.CategoriaId, pcL.UsuarioId, pcL.Valor));
+        Assert.Equal(50m, (await LancamentoAsync(c.Pc, l2)).Valor);
+        await AssertConvergeAsync(c.Pc, a);
+        await using (var uow = await a.Banco.Fabrica.CriarAsync())
+            Assert.Equal(nomeAntiga, (await uow.Categorias.ObterAsync(antiga))!.Nome); // o celular volta ao nome do PC
+    }
+
+    [Fact]
+    public async Task EdicaoFeitaDuranteASincronizacao_NaoEhSobrescritaNemSaiDaFila()
+    {
+        await using var c = await Cenario.CriarAsync();
+        var cat = await CategoriaDespesaAsync(c.Pc);
+        var l0 = await c.LancamentosPc.CriarAsync(Unico(cat, "Luz", 100m, Hoje.AddDays(2)));
+        var a = await c.NovoCelularAsync(c.Ana);
+        var l = await a.Lancamentos.CriarAsync(Unico(cat, "Feira", 50m, Hoje.AddDays(1)));
+        Adiantar(c.Pc.Relogio, 1);
+        await c.EdicaoPc.EditarAsync(l0, new AlteracaoLancamento("Luz", 200m, cat, Hoje.AddDays(2), null), EscopoAlteracao.SoEste);
+
+        // Entre montar o pedido e aplicar a resposta, o celular edita o item enviado e um item que o PC mudou.
+        a.Transporte.DuranteAChamada = async () =>
+        {
+            Adiantar(a.Relogio, 5);
+            await a.Edicao.EditarAsync(l, new AlteracaoLancamento("Feira", 70m, cat, Hoje.AddDays(1), null), EscopoAlteracao.SoEste);
+            await a.Edicao.EditarAsync(l0, new AlteracaoLancamento("Luz", 300m, cat, Hoje.AddDays(2), null), EscopoAlteracao.SoEste);
+        };
+        await a.SincronizarOkAsync();
+
+        Assert.Equal(50m, (await LancamentoAsync(c.Pc, l)).Valor);
+        var local = await LancamentoAsync(a.Banco, l);
+        Assert.Equal((70m, true), (local.Valor, local.PendenteEnvio));
+        var local0 = await LancamentoAsync(a.Banco, l0);
+        Assert.Equal((300m, true), (local0.Valor, local0.PendenteEnvio));
+
+        await a.SincronizarOkAsync();
+        Assert.Equal(70m, (await LancamentoAsync(c.Pc, l)).Valor);
+        Assert.Equal(300m, (await LancamentoAsync(c.Pc, l0)).Valor);
         await AssertConvergeAsync(c.Pc, a);
     }
 

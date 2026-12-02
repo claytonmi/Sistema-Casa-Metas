@@ -37,14 +37,15 @@ public sealed record AnaliseConvite(SituacaoConvite Situacao, Convite? Convite, 
 }
 
 /// <summary>
-/// Orquestra o lado celular fora da UI: descoberta (2 s) → último endereço conhecido → transporte HTTP →
+/// Orquestra o lado celular fora da UI: sem Wi-Fi nem tenta a rede; com Wi-Fi, descoberta (2 s) → último endereço
+/// conhecido → transporte HTTP (conexão em até 3 s) →
 /// <see cref="ServicoSincronizacaoCelular"/>; e o vínculo por QR. Nunca roda duas sincronizações ao mesmo tempo:
 /// chamadas que chegam durante uma sincronização (abrir, voltar ao app, botão ⟳) recebem o resultado da que já está
 /// em andamento. O vínculo espera a sincronização em andamento terminar.
 /// </summary>
 public sealed class SincronizadorCelular(
     ServicoSincronizacaoCelular servico, IRedeCelular rede, ICofreChaves cofre, IUnitOfWorkFactory fabrica,
-    IDispositivoLocal dispositivo, UsuarioVinculado usuario)
+    IDispositivoLocal dispositivo, UsuarioVinculado usuario, IConectividade conectividade)
 {
     public static readonly TimeSpan EsperaDescoberta = TimeSpan.FromSeconds(2);
 
@@ -212,6 +213,10 @@ public sealed class SincronizadorCelular(
             if (estado.Revogado) return Falha(estado, ServicoSincronizacaoCelular.MensagemDesvinculado);
             if (await cofre.LerAsync() is not { Length: > 0 } chave) return Falha(estado, TransporteHttp.MensagemNaoReconhecido);
 
+            // Sem Wi-Fi (fora de casa, só dados móveis): o PC não está ao alcance. Não gasta os segundos da descoberta
+            // nem da conexão; a mensagem já pede para conferir o Wi-Fi de casa.
+            if (!conectividade.TemRedeLocal) return Falha(estado, ServicoSincronizacaoCelular.MensagemPcNaoEncontrado);
+
             Uri? achado;
             try { achado = await rede.ProcurarPcAsync(estado.FamiliaId!.Value, EsperaDescoberta, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException) { achado = null; } // sem rede: tenta o salvo
@@ -219,14 +224,29 @@ public sealed class SincronizadorCelular(
             var candidatos = new[] { achado, LerEndereco(estado.Endereco) }.OfType<Uri>().Distinct().ToList();
             if (candidatos.Count == 0) return Falha(estado, ServicoSincronizacaoCelular.MensagemPcNaoEncontrado);
 
+            // Cada candidato é tentado até um aceitar. "PC não encontrado" e 401 (quem respondeu não conhece a nossa
+            // chave: pode ser outra máquina no endereço, ou uma resposta forjada da descoberta) passam ao próximo;
+            // qualquer outro erro do PC (revogado, protocolo...) encerra. Se ninguém aceitar e algum candidato
+            // respondeu 401, vale "Vincule de novo": os dois candidatos são o PC da família achado pela descoberta e o
+            // endereço guardado (o do QR ou o último que aceitou a chave).
             ResultadoSync r = null!;
             Uri usado = null!;
+            ResultadoSync? recusado = null;
+            Uri? recusadoPor = null;
             foreach (var pc in candidatos)
             {
                 usado = pc;
                 r = await servico.SincronizarAsync(rede.CriarTransporte(pc, estado.DispositivoId!.Value, chave), ct);
-                if (r.Sucesso || r.Erro != ServicoSincronizacaoCelular.MensagemPcNaoEncontrado) break;
+                if (r.Sucesso) break;
+                if (r.Erro == TransporteHttp.MensagemNaoReconhecido)
+                {
+                    (recusado, recusadoPor) = (recusado ?? r, recusadoPor ?? pc);
+                    continue;
+                }
+                if (r.Erro != ServicoSincronizacaoCelular.MensagemPcNaoEncontrado) break;
             }
+            if (!r.Sucesso && r.Erro == ServicoSincronizacaoCelular.MensagemPcNaoEncontrado && recusado is not null)
+                (r, usado) = (recusado, recusadoPor!);
 
             // Endereço só é guardado depois de o PC provar que tem a chave (sincronização aceita).
             if (r.Sucesso && usado.ToString() != estado.Endereco)
