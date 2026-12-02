@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -23,13 +24,13 @@ public static class IdDeterministico
     }
 
     public static Guid Ocorrencia(Guid recorrenciaId, DateOnly competencia)
-        => Criar(recorrenciaId, $"m:{competencia:yyyy-MM}");
+        => Criar(recorrenciaId, "m:" + competencia.ToString("yyyy-MM", CultureInfo.InvariantCulture));
 
     public static Guid Parcela(Guid recorrenciaId, int numero)
-        => Criar(recorrenciaId, $"p:{numero}");
+        => Criar(recorrenciaId, "p:" + numero.ToString(CultureInfo.InvariantCulture));
 
     public static Guid Divisao(Guid recorrenciaAntigaId, DateOnly corte)
-        => Criar(recorrenciaAntigaId, $"d:{corte:yyyy-MM}");
+        => Criar(recorrenciaAntigaId, "d:" + corte.ToString("yyyy-MM", CultureInfo.InvariantCulture));
 
     private static byte[] ParaBytesRede(Guid g)
     {

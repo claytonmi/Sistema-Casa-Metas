@@ -1,3 +1,4 @@
+using System.Globalization;
 using Financas.Domain.Regras;
 
 namespace Financas.Domain.Tests;
@@ -31,5 +32,30 @@ public class IdDeterministicoTests
         Assert.NotEqual(ocorrencia, parcela);
         Assert.NotEqual(ocorrencia, divisao);
         Assert.NotEqual(parcela, divisao);
+    }
+
+    [Fact]
+    public void Ids_NaoDependemDaCulturaAtual()
+    {
+        var r = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var data = new DateOnly(2026, 3, 5);
+        var cultura = CultureInfo.CurrentCulture;
+        var culturaUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            var esperado = (IdDeterministico.Ocorrencia(r, data), IdDeterministico.Parcela(r, 3), IdDeterministico.Divisao(r, data));
+
+            foreach (var nome in new[] { "th-TH", "ar-SA", "fa-IR" })
+            {
+                CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo(nome);
+                Assert.Equal(esperado, (IdDeterministico.Ocorrencia(r, data), IdDeterministico.Parcela(r, 3), IdDeterministico.Divisao(r, data)));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = cultura;
+            CultureInfo.CurrentUICulture = culturaUi;
+        }
     }
 }
