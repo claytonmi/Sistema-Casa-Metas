@@ -106,6 +106,9 @@ public class DescobertaTests
     [InlineData("{\"f\":\"x\",\"p\":1}")]
     [InlineData("{\"f\":\"00000000-0000-0000-0000-000000000001\"}")]
     [InlineData("[1,2]")]
+    [InlineData("{\"f\":\"00000000-0000-0000-0000-000000000001\",\"p\":0}")]
+    [InlineData("{\"f\":\"00000000-0000-0000-0000-000000000001\",\"p\":-1}")]
+    [InlineData("{\"f\":\"00000000-0000-0000-0000-000000000001\",\"p\":65536}")]
     public void Descoberta_Lixo_RetornaFalse(string s)
     {
         Assert.False(Descoberta.TentarLerResposta(Encoding.UTF8.GetBytes(s), out _, out _));

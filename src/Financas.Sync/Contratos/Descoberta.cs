@@ -25,6 +25,7 @@ public static class Descoberta
             if (raiz.ValueKind != JsonValueKind.Object) return false;
             if (!raiz.TryGetProperty("f", out var f) || f.ValueKind != JsonValueKind.String || !f.TryGetGuid(out familiaId)) return false;
             if (!raiz.TryGetProperty("p", out var p) || p.ValueKind != JsonValueKind.Number || !p.TryGetInt32(out porta)) return false;
+            if (porta is < 1 or > 65535) { familiaId = default; porta = 0; return false; }
             return true;
         }
         catch (JsonException) { familiaId = default; porta = 0; return false; }

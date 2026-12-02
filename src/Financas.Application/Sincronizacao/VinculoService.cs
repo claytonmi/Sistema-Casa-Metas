@@ -32,6 +32,12 @@ public class VinculoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         get { lock (_estado) return _codigo is not null; }
     }
 
+    /// <summary>Código da janela aberta (null se fechada): o servidor deriva dele a chave do pedido de vínculo.</summary>
+    public string? CodigoAtual
+    {
+        get { lock (_estado) return _codigo; }
+    }
+
     /// <summary>Abre (ou reabre) a janela para o usuário e devolve o novo código; o anterior deixa de valer.</summary>
     public string AbrirJanela(Guid usuarioId)
     {

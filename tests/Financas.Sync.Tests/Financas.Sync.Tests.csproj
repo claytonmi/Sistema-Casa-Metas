@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\Financas.Sync\Financas.Sync.csproj" />
     <ProjectReference Include="..\..\src\Financas.Application\Financas.Application.csproj" />
     <ProjectReference Include="..\..\src\Financas.Infrastructure\Financas.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Financas.Sync.Servidor\Financas.Sync.Servidor.csproj" />
   </ItemGroup>
 
   <!-- Banco de teste compartilhado com Financas.Application.Tests (mesmos arquivos, sem duplicar). -->
