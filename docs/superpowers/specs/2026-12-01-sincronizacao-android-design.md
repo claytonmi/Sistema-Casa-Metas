@@ -224,3 +224,24 @@ Domain, Application, Infrastructure e Sync.Contratos são `net10.0` puros e roda
 - Detalhes visuais do app Android (seguindo o tema do Windows: cores das categorias, claro/escuro do sistema).
 - Organização interna dos novos serviços e ViewModels.
 - Instalação do ambiente de build Android (workload MAUI, Android SDK, JDK) — o construtor lista o que precisa ser instalado e pede confirmação antes.
+
+## 14. Adendo (2026-12-02): sincronização sem ninguém precisar abrir nada
+
+**Por quê.** O usuário vai compartilhar o sistema com pessoas que não são técnicas. Exigir o app aberto no celular e o sistema aberto no Windows ao mesmo tempo faria parecer que "não funciona". Isto substitui a decisão "sincroniza só ao abrir / sem segundo plano" (§7).
+
+**Windows: bandeja e início automático**
+- Nova opção em Configurações: **"Iniciar com o Windows (na bandeja)"**. Vem **marcada** após a instalação. Desmarcada, mostra: "Com esta opção desligada, os celulares só sincronizam enquanto o sistema estiver aberto ou na bandeja."
+- Início automático: valor em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` com o argumento `--bandeja`. Abre escondido, só o ícone perto do relógio. O instalador cria o valor e a desinstalação o remove.
+- Fechar a janela (X) esconde o sistema na bandeja, com o servidor de sincronização ativo. Na primeira vez aparece o aviso "O Sistema Casa & Metas continua na bandeja para sincronizar com os celulares." O menu da bandeja tem **Abrir** e **Sair**; só Sair encerra de vez.
+- Instância única: abrir o sistema de novo com ele já na bandeja mostra a janela existente, sem abrir uma segunda cópia.
+
+**Android: segundo plano**
+- Sincronização periódica pelo WorkManager, a cada ~15 min (o mínimo do Android), só com rede Wi-Fi/sem cobrança. Usa o mesmo sincronizador, que não roda duas vezes ao mesmo tempo. Sem notificação.
+- Abrir o app e o botão ⟳ continuam sincronizando na hora.
+- O bloqueio "Sincronizando…" aparece só quando a pessoa toca em ⟳. Ao abrir o app, a sincronização roda sem bloquear, e a barra de status mostra "Sincronizando…".
+
+**Correções junto**
+- Instalador: o aviso do firewall só aparece se, depois da tentativa, as regras realmente não existirem. A verificação é feita com `netsh ... show rule`, sem precisar de administrador.
+- Início no Windows: a roda do mouse precisa rolar o painel também com o ponteiro em cima dos gráficos.
+
+**Depois (fora deste adendo):** app para iPhone (Mac ou GitHub Actions macOS, conta Apple Developer, TestFlight) e atualização automática pelo GitHub.
