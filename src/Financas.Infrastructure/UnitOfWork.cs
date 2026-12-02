@@ -24,7 +24,7 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
 
     public async Task ExecutarEmTransacaoAsync(Func<Task> acao)
     {
-        await using var transacao = await db.Database.BeginTransactionAsync();
+        await using var transacao = await db.IniciarTransacaoImediataAsync();
         try
         {
             await acao();
@@ -36,6 +36,10 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
             try { await transacao.RollbackAsync(); }
             catch { /* a exceção original é a que importa */ }
             throw;
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
         }
     }
 

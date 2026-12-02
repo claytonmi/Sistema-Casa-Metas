@@ -39,7 +39,7 @@ public sealed class BancoTeste : IAsyncDisposable
 
     public async Task InicializarAsync()
     {
-        await new DbInicializador(Caminho, Papel).InicializarAsync();
+        await new DbInicializador(Caminho, Papel, Relogio).InicializarAsync();
         var interceptor = new CarimboSincronizacaoInterceptor(Relogio, Contexto);
         var opcoes = new DbContextOptionsBuilder<FinancasDbContext>()
             .UseSqlite(FinancasDbContext.StringConexao(Caminho))

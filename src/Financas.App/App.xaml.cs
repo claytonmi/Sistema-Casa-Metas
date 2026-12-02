@@ -104,7 +104,7 @@ public partial class App : System.Windows.Application
     private static void ConfigurarServicos(IServiceCollection s, string caminho)
     {
         s.AddSingleton(new CaminhoBanco(caminho));
-        s.AddSingleton(new DbInicializador(caminho, PapelBanco.Pc));
+        s.AddSingleton(sp => new DbInicializador(caminho, PapelBanco.Pc, sp.GetRequiredService<IRelogio>()));
         s.AddInfraestrutura(caminho, PapelBanco.Pc);
         s.AddAplicacao();
         s.AddSingleton<IRelogio, RelogioSistema>();

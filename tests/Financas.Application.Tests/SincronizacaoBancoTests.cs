@@ -50,10 +50,12 @@ public class SincronizacaoBancoTests
         var id1 = await CriarUnicoAsync(banco, "A");
         var id2 = await CriarUnicoAsync(banco, "B");
 
-        Assert.Equal(1, (await LerAsync(banco, id1)).Versao);
-        Assert.Equal(2, (await LerAsync(banco, id2)).Versao);
+        var v1 = (await LerAsync(banco, id1)).Versao;
+        var v2 = (await LerAsync(banco, id2)).Versao;
+        Assert.True(v1 > 0);
+        Assert.True(v2 > v1);
         await using var uow = await banco.Fabrica.CriarAsync();
-        Assert.Equal("2", await uow.Configuracoes.ObterAsync("Sync.UltimaVersao"));
+        Assert.Equal(v2.ToString(), await uow.Configuracoes.ObterAsync("Sync.UltimaVersao"));
     }
 
     [Fact]
@@ -61,20 +63,21 @@ public class SincronizacaoBancoTests
     {
         await using var banco = await BancoTeste.CriarAsync();
         var id = await CriarUnicoAsync(banco);
-        Assert.Equal(0, (await LerAsync(banco, id)).VersaoPagamento);
+        var criada = await LerAsync(banco, id);
+        Assert.Equal(0, criada.VersaoPagamento);
 
         await new LancamentoService(banco.Fabrica, banco.Relogio).DarBaixaAsync(id, Hoje, 100m);
 
         var l = await LerAsync(banco, id);
-        Assert.Equal(2, l.Versao);
+        Assert.True(l.Versao > criada.Versao);
         Assert.Equal(l.Versao, l.VersaoPagamento);
 
         // Uma edição posterior muda a Versao, mas não a VersaoPagamento.
         await new EdicaoService(banco.Fabrica).EditarAsync(id,
             new AlteracaoLancamento("Conta", 100m, l.CategoriaId, l.DataVencimento, "obs"), EscopoAlteracao.SoEste);
         var depois = await LerAsync(banco, id);
-        Assert.Equal(3, depois.Versao);
-        Assert.Equal(2, depois.VersaoPagamento);
+        Assert.True(depois.Versao > l.Versao);
+        Assert.Equal(l.VersaoPagamento, depois.VersaoPagamento);
     }
 
     [Fact]
@@ -212,5 +215,71 @@ public class SincronizacaoBancoTests
         var depois = (await uow2.Recorrencias.ObterAsync(recId))!;
         Assert.Null(depois.GeradoAte);
         Assert.Equal(antes.Versao, depois.Versao);
+    }
+
+    [Fact]
+    public async Task Pc_Seed_NaoDeixaNenhumRegistroComVersaoZero()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+
+        await using var uow = await banco.Fabrica.CriarAsync();
+        var categorias = await uow.Categorias.TodasAsync();
+        var usuarios = await uow.Usuarios.TodosAsync();
+        Assert.Equal(13, categorias.Count);
+        Assert.All(categorias, c => Assert.True(c.Versao > 0));
+        Assert.All(usuarios, u => Assert.True(u.Versao > 0));
+        var maior = categorias.Select(c => c.Versao).Concat(usuarios.Select(u => u.Versao)).Max();
+        Assert.Equal(maior.ToString(), await uow.Configuracoes.ObterAsync("Sync.UltimaVersao"));
+    }
+
+    [Fact]
+    public async Task Pc_GravacoesConcorrentes_NuncaRepetemVersao()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var categoriaId = await CategoriaDespesaAsync(banco);
+        Guid usuarioId;
+        await using (var u = await banco.Fabrica.CriarAsync())
+            usuarioId = (await u.Usuarios.TodosAsync()).First().Id;
+
+        var ids = Enumerable.Range(0, 20).Select(_ => Guid.NewGuid()).ToList();
+        await Task.WhenAll(ids.Select(async id =>
+        {
+            await using var uow = await banco.Fabrica.CriarAsync();
+            uow.Lancamentos.Adicionar(new Lancamento
+            {
+                Id = id, UsuarioId = usuarioId, CategoriaId = categoriaId, Descricao = "C", Valor = 1m,
+                DataVencimento = new DateOnly(2026, 12, 5), Tipo = TipoLancamento.Despesa
+            });
+            await uow.SalvarAsync();
+        }));
+
+        await using var uow2 = await banco.Fabrica.CriarAsync();
+        var versoes = (await uow2.Lancamentos.AlteradosDesdeAsync(0)).Where(l => ids.Contains(l.Id)).Select(l => l.Versao).ToList();
+        Assert.Equal(20, versoes.Count);
+        Assert.Equal(20, versoes.Distinct().Count());
+        Assert.Equal(versoes.Max().ToString(), await uow2.Configuracoes.ObterAsync("Sync.UltimaVersao"));
+    }
+
+    [Fact]
+    public async Task CategoriaExcluida_NaoEscondeSeusLancamentos()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var id = await CriarUnicoAsync(banco);
+        var catId = (await LerAsync(banco, id)).CategoriaId;
+        await using (var uow = await banco.Fabrica.CriarAsync())
+        {
+            var cat = (await uow.Categorias.ObterAsync(catId))!;
+            uow.Categorias.Remover(cat);
+            await uow.SalvarAsync();
+        }
+
+        await using var uow2 = await banco.Fabrica.CriarAsync();
+        var itens = await uow2.Lancamentos.DoPeriodoAsync(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 31));
+        var item = Assert.Single(itens);
+        Assert.NotNull(item.Categoria);
+        Assert.True(item.Categoria!.Excluido);
+        Assert.DoesNotContain(await uow2.Categorias.TodasAsync(), c => c.Id == catId);
+        Assert.Null(await uow2.Categorias.ObterAsync(catId));
+        Assert.NotNull(await uow2.Categorias.ObterIncluindoExcluidosAsync(catId));
     }
 }

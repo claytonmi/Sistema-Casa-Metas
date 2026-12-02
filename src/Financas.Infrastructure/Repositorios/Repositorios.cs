@@ -67,8 +67,8 @@ internal class RecorrenciaRepository(FinancasDbContext db) : IRecorrenciaReposit
 
 internal class CategoriaRepository(FinancasDbContext db) : ICategoriaRepository
 {
-    public Task<List<Categoria>> TodasAsync() => db.Categorias.OrderBy(c => c.Id).ToListAsync();
-    public Task<Categoria?> ObterAsync(Guid id) => db.Categorias.FirstOrDefaultAsync(c => c.Id == id);
+    public Task<List<Categoria>> TodasAsync() => db.Categorias.Where(c => !c.Excluido).OrderBy(c => c.Id).ToListAsync();
+    public Task<Categoria?> ObterAsync(Guid id) => db.Categorias.Where(c => !c.Excluido).FirstOrDefaultAsync(c => c.Id == id);
     public Task<Categoria?> ObterIncluindoExcluidosAsync(Guid id) => db.Categorias.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == id);
     public Task<List<Categoria>> AlteradosDesdeAsync(long versao) =>
         db.Categorias.IgnoreQueryFilters().Where(c => c.Versao > versao).OrderBy(c => c.Versao).ToListAsync();
@@ -102,8 +102,8 @@ internal class ConfiguracaoRepository(FinancasDbContext db) : IConfiguracaoRepos
 
 internal class UsuarioRepository(FinancasDbContext db) : IUsuarioRepository
 {
-    public Task<List<Usuario>> TodosAsync() => db.Usuarios.OrderBy(u => u.Nome).ThenBy(u => u.Id).ToListAsync();
-    public Task<Usuario?> ObterAsync(Guid id) => db.Usuarios.FirstOrDefaultAsync(u => u.Id == id);
+    public Task<List<Usuario>> TodosAsync() => db.Usuarios.Where(u => !u.Excluido).OrderBy(u => u.Nome).ThenBy(u => u.Id).ToListAsync();
+    public Task<Usuario?> ObterAsync(Guid id) => db.Usuarios.Where(u => !u.Excluido).FirstOrDefaultAsync(u => u.Id == id);
     public Task<Usuario?> ObterIncluindoExcluidosAsync(Guid id) => db.Usuarios.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == id);
     public Task<List<Usuario>> AlteradosDesdeAsync(long versao) =>
         db.Usuarios.IgnoreQueryFilters().Where(u => u.Versao > versao).OrderBy(u => u.Versao).ToListAsync();

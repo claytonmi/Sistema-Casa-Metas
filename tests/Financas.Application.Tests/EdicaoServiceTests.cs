@@ -649,4 +649,41 @@ public class EdicaoServiceTests : IAsyncLifetime
         Assert.Equal(7, novos.Count);
         Assert.All(novos, l => Assert.Equal(IdDeterministico.Parcela(novaId, l.NumeroParcela!.Value), l.Id));
     }
+
+    [Fact]
+    public async Task EsteEProximos_DoisItensNoMesmoMes_NaoColidemNoId()
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+        await _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1000m, _catDespesa, D(2027, 4, 10), null), EscopoAlteracao.SoEste);
+        var fev = await DoMesAsync(recId, 2027, 2);
+
+        await _svc.EditarAsync(fev.Id,
+            new AlteracaoLancamento("Aluguel", 1300m, _catDespesa, D(2027, 2, 10), null), EscopoAlteracao.EsteEProximos);
+
+        var novaId = IdDeterministico.Divisao(recId, fev.DataVencimento);
+        var novos = await ItensAsync(novaId);
+        Assert.Equal(10, novos.Count); // fev..nov mais o item movido para abril
+        Assert.Equal(novos.Count, novos.Select(i => i.Id).Distinct().Count());
+        var abril = novos.Where(i => i.DataVencimento.Month == 4).ToList();
+        Assert.Equal(2, abril.Count);
+        Assert.All(abril, i => Assert.Equal(StatusLancamento.Pendente, i.Status));
+        Assert.Contains(abril, i => i.Id == IdDeterministico.Ocorrencia(novaId, D(2027, 4, 10)));
+    }
+
+    [Fact]
+    public async Task EdicaoEExclusaoEmLote_GravamIntencaoNaRecorrencia()
+    {
+        var recId = await CenarioBaseAsync();
+        var mar = await DoMesAsync(recId, 2027, 3);
+        Assert.Equal(IntencaoAlteracao.Normal, (await RecAsync(recId)).Intencao);
+
+        await _svc.EditarAsync(mar.Id,
+            new AlteracaoLancamento("Aluguel", 1200m, _catDespesa, D(2027, 3, 15), null), EscopoAlteracao.Todos);
+        Assert.Equal(IntencaoAlteracao.EdicaoEmLote, (await RecAsync(recId)).Intencao);
+
+        await _svc.ExcluirAsync(mar.Id, EscopoAlteracao.Todos);
+        Assert.Equal(IntencaoAlteracao.ExclusaoEmLote, (await RecAsync(recId)).Intencao);
+    }
 }

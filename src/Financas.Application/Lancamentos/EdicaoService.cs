@@ -44,7 +44,7 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
                 case EscopoAlteracao.Todos:
                 {
                     var rec = await ObterRecorrenciaAsync(uow, item.RecorrenciaId!.Value);
-                    AtualizarRegra(rec, descricao, valor, a.CategoriaId, a.DataVencimento.Day);
+                    AtualizarRegra(rec, descricao, valor, a.CategoriaId, a.DataVencimento.Day, IntencaoAlteracao.EdicaoEmLote);
                     foreach (var l in Pendentes(await uow.Lancamentos.DaRecorrenciaAsync(rec.Id)))
                         Aplicar(l, descricao, valor, a.CategoriaId, NoMesmoMes(l.DataVencimento, rec.DiaVencimento), IntencaoAlteracao.EdicaoEmLote);
                     if (rec.Tipo == TipoRecorrencia.Parcelado && rec.DataFim is { } fimParcelas)
@@ -82,20 +82,24 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
                     nova.DataFim = antiga.Tipo == TipoRecorrencia.Parcelado && antiga.DataFim is { } fimParcelas
                         ? NoMesmoMes(fimParcelas, dia)
                         : antiga.DataFim;
-                    AtualizarRegra(nova, descricao, valor, a.CategoriaId, dia);
+                    AtualizarRegra(nova, descricao, valor, a.CategoriaId, dia, IntencaoAlteracao.EdicaoEmLote);
                     antiga.DataFim = corte.AddDays(-1);
+                    antiga.Intencao = IntencaoAlteracao.EdicaoEmLote;
 
                     if (nasceu) uow.Recorrencias.Adicionar(nova);
 
                     // Os afetados passam a ser cópias com Id da nova regra; os originais ficam excluídos.
-                    var copias = afetados.Select(l =>
+                    var usados = new HashSet<Guid>();
+                    var copias = afetados.OrderBy(l => l.DataVencimento).Select(l =>
                     {
                         var vencimento = NoMesmoMes(l.DataVencimento, dia);
+                        var idDeterministico = nova.Tipo == TipoRecorrencia.Parcelado && l.NumeroParcela is { } parcela
+                            ? IdDeterministico.Parcela(nova.Id, parcela)
+                            : IdDeterministico.Ocorrencia(nova.Id, vencimento);
                         var copia = new Lancamento
                         {
-                            Id = nova.Tipo == TipoRecorrencia.Parcelado && l.NumeroParcela is { } parcela
-                                ? IdDeterministico.Parcela(nova.Id, parcela)
-                                : IdDeterministico.Ocorrencia(nova.Id, vencimento),
+                            // O primeiro item do mês fica com o Id determinístico; um item movido para o mesmo mês recebe Id novo.
+                            Id = usados.Add(idDeterministico) ? idDeterministico : Guid.NewGuid(),
                             UsuarioId = l.UsuarioId,
                             Tipo = l.Tipo,
                             Status = StatusLancamento.Pendente,
@@ -154,6 +158,7 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
                     var ultimaPaga = itens.Where(l => l.Status == StatusLancamento.Pago)
                         .Select(l => (DateOnly?)l.DataVencimento).Max();
                     rec.DataFim = ultimaPaga ?? rec.DataInicio.AddDays(-1);
+                    rec.Intencao = IntencaoAlteracao.ExclusaoEmLote;
                     break;
                 }
 
@@ -176,6 +181,7 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
         var vespera = aPartirDe.AddDays(-1);
         // Nunca estende uma regra que já terminava antes.
         rec.DataFim = rec.DataFim is { } fim && fim < vespera ? fim : vespera;
+        rec.Intencao = IntencaoAlteracao.ExclusaoEmLote;
         foreach (var l in Pendentes(await uow.Lancamentos.DaRecorrenciaAsync(rec.Id)).Where(l => l.DataVencimento >= aPartirDe).ToList())
         {
             l.Intencao = IntencaoAlteracao.ExclusaoEmLote;
@@ -195,12 +201,14 @@ public class EdicaoService(IUnitOfWorkFactory fabrica)
 
     private static DateOnly NoMesmoMes(DateOnly data, int dia) => Datas.NoDia(data.Year, data.Month, dia);
 
-    private static void AtualizarRegra(Recorrencia r, string descricao, decimal valor, Guid categoriaId, int dia)
+    private static void AtualizarRegra(
+        Recorrencia r, string descricao, decimal valor, Guid categoriaId, int dia, IntencaoAlteracao intencao)
     {
         r.Descricao = descricao;
         r.Valor = valor;
         r.CategoriaId = categoriaId;
         r.DiaVencimento = dia;
+        r.Intencao = intencao;
     }
 
     private static void Aplicar(

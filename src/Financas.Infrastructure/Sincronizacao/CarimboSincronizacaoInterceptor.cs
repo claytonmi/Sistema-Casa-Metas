@@ -1,26 +1,42 @@
+using System.Data.Common;
+using System.Globalization;
 using Financas.Application.Abstracoes;
 using Financas.Domain;
 using Financas.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Financas.Infrastructure.Sincronizacao;
 
-/// <summary>Carimba AlteradoEm, dispositivo, Versao e PendenteEnvio nas entidades sincronizáveis a cada gravação.</summary>
+/// <summary>
+/// Carimba AlteradoEm, dispositivo, Versao e PendenteEnvio nas entidades sincronizáveis a cada gravação.
+/// No PC, as versões são alocadas dentro de uma transação que já tem o bloqueio de escrita do SQLite
+/// (um único UPDATE ... RETURNING no contador), de modo que contextos concorrentes nunca repetem números.
+/// </summary>
 public class CarimboSincronizacaoInterceptor(IRelogio relogio, IContextoSincronizacao contexto) : SaveChangesInterceptor
 {
     public const string ChaveUltimaVersao = "Sync.UltimaVersao";
 
+    private const string SqlGarantir = "INSERT OR IGNORE INTO Configuracoes (Chave, Valor) VALUES ($chave, '0')";
+    private const string SqlAlocar =
+        "UPDATE Configuracoes SET Valor = CAST(CAST(Valor AS INTEGER) + $n AS TEXT) WHERE Chave = $chave RETURNING Valor";
+
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
-        if (eventData.Context is { } db)
+        if (eventData.Context is FinancasDbContext db)
         {
             var entradas = Alteradas(db);
             if (entradas.Count > 0)
             {
-                var config = contexto.Papel == PapelBanco.Pc ? db.Set<Configuracao>().Find(ChaveUltimaVersao) : null;
-                Carimbar(db, entradas, config);
+                var ultima = 0L;
+                if (contexto.Papel == PapelBanco.Pc)
+                {
+                    if (db.Database.CurrentTransaction is null) db.TransacaoDoCarimbo = db.IniciarTransacaoImediata();
+                    ultima = Alocar(db, entradas.Count);
+                }
+                Carimbar(db, entradas, ultima);
             }
         }
         return result;
@@ -29,18 +45,107 @@ public class CarimboSincronizacaoInterceptor(IRelogio relogio, IContextoSincroni
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        if (eventData.Context is { } db)
+        if (eventData.Context is FinancasDbContext db)
         {
             var entradas = Alteradas(db);
             if (entradas.Count > 0)
             {
-                var config = contexto.Papel == PapelBanco.Pc
-                    ? await db.Set<Configuracao>().FindAsync([ChaveUltimaVersao], cancellationToken)
-                    : null;
-                Carimbar(db, entradas, config);
+                var ultima = 0L;
+                if (contexto.Papel == PapelBanco.Pc)
+                {
+                    if (db.Database.CurrentTransaction is null)
+                        db.TransacaoDoCarimbo = await db.IniciarTransacaoImediataAsync(cancellationToken);
+                    ultima = await AlocarAsync(db, entradas.Count, cancellationToken);
+                }
+                Carimbar(db, entradas, ultima);
             }
         }
         return result;
+    }
+
+    public override int SavedChanges(SaveChangesCompletedEventData eventData, int result)
+    {
+        if (eventData.Context is FinancasDbContext { TransacaoDoCarimbo: { } tx } db)
+        {
+            db.TransacaoDoCarimbo = null;
+            tx.Commit();
+            tx.Dispose();
+            db.Database.CloseConnection();
+        }
+        return result;
+    }
+
+    public override async ValueTask<int> SavedChangesAsync(
+        SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context is FinancasDbContext { TransacaoDoCarimbo: { } tx } db)
+        {
+            db.TransacaoDoCarimbo = null;
+            await tx.CommitAsync(cancellationToken);
+            await tx.DisposeAsync();
+            await db.Database.CloseConnectionAsync();
+        }
+        return result;
+    }
+
+    public override void SaveChangesFailed(DbContextErrorEventData eventData) => Desfazer(eventData.Context);
+
+    public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Desfazer(eventData.Context);
+        return Task.CompletedTask;
+    }
+
+    public override void SaveChangesCanceled(DbContextEventData eventData) => Desfazer(eventData.Context);
+
+    public override Task SaveChangesCanceledAsync(DbContextEventData eventData, CancellationToken cancellationToken = default)
+    {
+        Desfazer(eventData.Context);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Desfaz a transação aberta pelo interceptor (a exceção original é a que importa).</summary>
+    private static void Desfazer(DbContext? contextoEf)
+    {
+        if (contextoEf is not FinancasDbContext { TransacaoDoCarimbo: { } tx } db) return;
+        db.TransacaoDoCarimbo = null;
+        try { tx.Rollback(); } catch { /* ignorado */ }
+        tx.Dispose();
+        db.Database.CloseConnection();
+    }
+
+    private static DbCommand Comando(FinancasDbContext db, string sql, int n)
+    {
+        var cmd = db.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        cmd.CommandText = sql;
+        var chave = cmd.CreateParameter();
+        chave.ParameterName = "$chave";
+        chave.Value = ChaveUltimaVersao;
+        cmd.Parameters.Add(chave);
+        if (sql == SqlAlocar)
+        {
+            var p = cmd.CreateParameter();
+            p.ParameterName = "$n";
+            p.Value = n;
+            cmd.Parameters.Add(p);
+        }
+        return cmd;
+    }
+
+    /// <summary>Reserva <paramref name="n"/> versões e devolve a última delas.</summary>
+    private static long Alocar(FinancasDbContext db, int n)
+    {
+        using (var garantir = Comando(db, SqlGarantir, n)) garantir.ExecuteNonQuery();
+        using var cmd = Comando(db, SqlAlocar, n);
+        return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<long> AlocarAsync(FinancasDbContext db, int n, CancellationToken ct)
+    {
+        await using (var garantir = Comando(db, SqlGarantir, n)) await garantir.ExecuteNonQueryAsync(ct);
+        await using var cmd = Comando(db, SqlAlocar, n);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
     private static List<EntityEntry<EntidadeSincronizavel>> Alteradas(DbContext db)
@@ -56,12 +161,12 @@ public class CarimboSincronizacaoInterceptor(IRelogio relogio, IContextoSincroni
         e.State == EntityState.Modified && e.Entity is Recorrencia
         && e.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == nameof(Recorrencia.GeradoAte));
 
-    private void Carimbar(DbContext db, List<EntityEntry<EntidadeSincronizavel>> entradas, Configuracao? config)
+    /// <param name="ultimaVersao">Última versão reservada para este lote (só no PC).</param>
+    private void Carimbar(FinancasDbContext db, List<EntityEntry<EntidadeSincronizavel>> entradas, long ultimaVersao)
     {
-        var aplicandoRemoto = db is FinancasDbContext { AplicandoRemoto: true };
         var pc = contexto.Papel == PapelBanco.Pc;
         var agora = relogio.AgoraUtc;
-        var versao = pc && config is not null ? long.Parse(config.Valor, System.Globalization.CultureInfo.InvariantCulture) : 0L;
+        var versao = ultimaVersao - entradas.Count;
 
         foreach (var e in entradas)
         {
@@ -71,7 +176,7 @@ public class CarimboSincronizacaoInterceptor(IRelogio relogio, IContextoSincroni
                 && (e.State == EntityState.Added
                     || (StatusLancamento)e.Property(nameof(Lancamento.Status)).OriginalValue! != StatusLancamento.Pago);
 
-            if (!aplicandoRemoto)
+            if (!db.AplicandoRemoto)
             {
                 x.AlteradoEm = agora;
                 x.AlteradoPorDispositivo = contexto.DispositivoId;
@@ -84,13 +189,6 @@ public class CarimboSincronizacaoInterceptor(IRelogio relogio, IContextoSincroni
                 x.Versao = ++versao;
                 if (passouAPago) ((Lancamento)x).VersaoPagamento = x.Versao;
             }
-        }
-
-        if (pc)
-        {
-            var texto = versao.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (config is null) db.Set<Configuracao>().Add(new Configuracao { Chave = ChaveUltimaVersao, Valor = texto });
-            else config.Valor = texto;
         }
         db.ChangeTracker.DetectChanges();
     }

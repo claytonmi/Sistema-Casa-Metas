@@ -1,9 +1,15 @@
 using Financas.Domain;
+using Financas.Domain.Entidades;
+using Financas.Infrastructure.Sincronizacao;
 using Microsoft.EntityFrameworkCore;
 
 namespace Financas.Infrastructure;
 
-public class DbInicializador(string caminhoBanco, PapelBanco papel)
+/// <summary>
+/// Aplica as migrations e o seed. O seed passa pelo interceptor de sincronização, de modo que no PC os
+/// registros semeados já nascem com Versao. Sem <paramref name="relogio"/>, AlteradoEm do seed é 1970-01-01.
+/// </summary>
+public class DbInicializador(string caminhoBanco, PapelBanco papel, IRelogio? relogio = null)
 {
     public async Task InicializarAsync()
     {
@@ -13,7 +19,9 @@ public class DbInicializador(string caminhoBanco, PapelBanco papel)
             if (!string.IsNullOrEmpty(pasta)) Directory.CreateDirectory(pasta);
 
             var opcoes = new DbContextOptionsBuilder<FinancasDbContext>()
-                .UseSqlite(FinancasDbContext.StringConexao(caminhoBanco)).Options;
+                .UseSqlite(FinancasDbContext.StringConexao(caminhoBanco))
+                .AddInterceptors(new CarimboSincronizacaoInterceptor(relogio ?? new RelogioEpoca(), new ContextoSincronizacao(papel)))
+                .Options;
             await using var db = new FinancasDbContext(opcoes);
 
             if (File.Exists(caminhoBanco) && (await db.Database.GetPendingMigrationsAsync()).Any())
@@ -29,10 +37,32 @@ public class DbInicializador(string caminhoBanco, PapelBanco papel)
             await db.Database.MigrateAsync();
 
             await SeedDados.AplicarAsync(db, papel);
+            if (papel == PapelBanco.Pc) await VersionarLegadoAsync(db);
         }
         catch (Exception ex)
         {
             throw new FalhaBancoException(caminhoBanco, ex);
         }
+    }
+
+    /// <summary>No PC nenhum registro sincronizável pode ficar com Versao 0 (bancos anteriores ao carimbo).</summary>
+    private static async Task VersionarLegadoAsync(FinancasDbContext db)
+    {
+        var legado = new List<EntidadeSincronizavel>();
+        legado.AddRange(await db.Categorias.Where(x => x.Versao == 0).ToListAsync());
+        legado.AddRange(await db.Usuarios.Where(x => x.Versao == 0).ToListAsync());
+        legado.AddRange(await db.Recorrencias.IgnoreQueryFilters().Where(x => x.Versao == 0).ToListAsync());
+        legado.AddRange(await db.Lancamentos.IgnoreQueryFilters().Where(x => x.Versao == 0).ToListAsync());
+        if (legado.Count == 0) return;
+
+        db.AplicandoRemoto = true; // só a versão muda; AlteradoEm e demais carimbos ficam como estão
+        foreach (var x in legado) db.Entry(x).Property(nameof(EntidadeSincronizavel.Versao)).IsModified = true;
+        await db.SaveChangesAsync();
+    }
+
+    private sealed class RelogioEpoca : IRelogio
+    {
+        public DateOnly Hoje => DateOnly.FromDateTime(DateTime.UnixEpoch);
+        public DateTime AgoraUtc => DateTime.UnixEpoch;
     }
 }

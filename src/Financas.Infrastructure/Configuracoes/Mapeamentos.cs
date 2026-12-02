@@ -34,6 +34,7 @@ public class LancamentoConfig : IEntityTypeConfiguration<Lancamento>
         b.HasIndex(x => x.RecorrenciaId);
         b.HasIndex(x => x.CategoriaId);
         b.ConfigurarSincronizacao();
+        b.HasQueryFilter(x => !x.Excluido);
         b.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -50,6 +51,7 @@ public class RecorrenciaConfig : IEntityTypeConfiguration<Recorrencia>
         b.Property(x => x.Valor).HasConversion<CentavosConverter>();
         b.HasOne<Categoria>().WithMany().HasForeignKey(x => x.CategoriaId).OnDelete(DeleteBehavior.Restrict);
         b.ConfigurarSincronizacao();
+        b.HasQueryFilter(x => !x.Excluido);
         b.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -103,6 +105,5 @@ internal static class SincronizacaoConfigExtensoes
     {
         b.Property(x => x.Intencao).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(x => x.Versao);
-        b.HasQueryFilter(x => !x.Excluido);
     }
 }
