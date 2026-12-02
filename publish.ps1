@@ -5,8 +5,44 @@ Set-Location $PSScriptRoot
 # Limpa a saída anterior para não publicar arquivos obsoletos junto.
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue artifacts/publish
 
+# Versão única: vem do Financas.App.csproj e é repassada ao instalador.
+$versao = ([xml](Get-Content src/Financas.App/Financas.App.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+if (-not $versao) { throw "Não foi possível ler <Version> de Financas.App.csproj." }
+
 dotnet publish src/Financas.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o artifacts/publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish falhou (código $LASTEXITCODE)." }
+
+# --- APK do app Android (opcional): sem projeto, workload ou keystore, avisa e segue sem APK. ---
+function Publicar-Apk {
+    if (-not (Test-Path src/Financas.Mobile)) { Write-Warning "src/Financas.Mobile não existe; pacote sem APK."; return }
+    $workloads = (& dotnet workload list 2>$null) -join "`n"
+    if ($workloads -notmatch 'maui-android') { Write-Warning "Workload maui-android não instalado; pacote sem APK."; return }
+    $keystore = $env:CASAMETAS_KEYSTORE
+    if (-not $keystore -or -not (Test-Path $keystore)) { Write-Warning "CASAMETAS_KEYSTORE não definido ou arquivo inexistente; pacote sem APK."; return }
+    if (-not $env:CASAMETAS_KEYSTORE_SENHA) { Write-Warning "CASAMETAS_KEYSTORE_SENHA não definido; pacote sem APK."; return }
+
+    $saida = Join-Path $PSScriptRoot 'artifacts/apk'
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $saida
+    dotnet publish src/Financas.Mobile -f net10.0-android -c Release -p:AndroidPackageFormat=apk `
+        -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$keystore" -p:AndroidSigningKeyAlias=casametas `
+        "-p:AndroidSigningKeyPass=env:CASAMETAS_KEYSTORE_SENHA" "-p:AndroidSigningStorePass=env:CASAMETAS_KEYSTORE_SENHA" `
+        -o $saida
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Publicação do APK falhou (código $LASTEXITCODE); pacote sem APK."; return }
+
+    $apk = Get-ChildItem $saida -Filter *-Signed.apk -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $apk) { $apk = Get-ChildItem $saida -Filter *.apk -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    if (-not $apk) { Write-Warning "Nenhum .apk encontrado em $saida; pacote sem APK."; return }
+
+    $xml = [xml](Get-Content src/Financas.Mobile/Financas.Mobile.csproj -Raw)
+    $codigo = $xml.Project.PropertyGroup.ApplicationVersion | Where-Object { $_ } | Select-Object -First 1
+    if (-not $codigo) { Write-Warning "ApplicationVersion não encontrado no csproj do Mobile; pacote sem APK."; return }
+
+    New-Item -ItemType Directory -Force artifacts/publish/app | Out-Null
+    Copy-Item $apk.FullName artifacts/publish/app/CasaMetas.apk -Force
+    Set-Content -Path artifacts/publish/app/versao.txt -Value "$codigo".Trim() -Encoding ascii -NoNewline
+    Write-Host "APK incluído em artifacts\publish\app (versão $codigo)."
+}
+try { Publicar-Apk } catch { Write-Warning "Falha ao gerar o APK: $($_.Exception.Message). Pacote sem APK." }
 
 $candidatos = @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -16,9 +52,9 @@ $candidatos = @(
 $iscc = $candidatos | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
 if ($iscc) {
-    & $iscc "installer\Financas.iss"
+    & $iscc "/DAppVersion=$versao" "installer\Financas.iss"
     if ($LASTEXITCODE -ne 0) { throw "ISCC falhou (código $LASTEXITCODE)." }
-    Write-Host "Instalador gerado em artifacts\installer\SistemaCasaMetasSetup-1.0.0.exe"
+    Write-Host "Instalador gerado em artifacts\installer\SistemaCasaMetasSetup-$versao.exe"
 } else {
     Write-Host "Inno Setup não encontrado. Instale o Inno Setup 6 (https://jrsoftware.org/isinfo.php) e rode .\publish.ps1 novamente para gerar o instalador. Etapa ignorada."
 }

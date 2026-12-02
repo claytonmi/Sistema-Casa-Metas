@@ -1,7 +1,10 @@
 ﻿; Instalador do Sistema Casa & Metas (Inno Setup 6). Compile com: ISCC.exe installer\Financas.iss
 ; Os caminhos de Source são relativos a este arquivo (installer\).
 #define AppName "Sistema Casa & Metas"
-#define AppVersion "1.0.0"
+; A versão vem do publish.ps1 (/DAppVersion=...), lida do Financas.App.csproj; este é só o valor padrão.
+#ifndef AppVersion
+  #define AppVersion "2.0.0"
+#endif
 #define AppExe "Financas.App.exe"
 
 [Setup]
@@ -29,6 +32,7 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 Name: "desktopicon"; Description: "Criar um atalho na área de trabalho"; GroupDescription: "Atalhos adicionais:"; Flags: unchecked
 
 [Files]
+; Inclui a subpasta app\ (CasaMetas.apk e versao.txt) quando o publish.ps1 a gerou; sem APK ela simplesmente não existe.
 Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -39,3 +43,42 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "Abrir o Sistema Casa && Metas"; Flags: nowait postinstall skipifsilent
 
 ; Sem [UninstallDelete] para %LOCALAPPDATA%\Financas: os dados do usuário são preservados (spec §12).
+
+[Code]
+const
+  NomeRegra = 'Sistema Casa & Metas - Sincronização';
+
+// Executa comandos do cmd.exe elevados (uma única confirmação do UAC). Retorna True se rodou e terminou com código 0.
+function ExecutarElevado(const Comandos: String): Boolean;
+var
+  Codigo: Integer;
+begin
+  Result := ShellExec('runas', ExpandConstant('{sys}\cmd.exe'), '/S /C "' + Comandos + '"', '',
+    SW_HIDE, ewWaitUntilTerminated, Codigo) and (Codigo = 0);
+end;
+
+function ComandoRemoverRegra: String;
+begin
+  Result := 'netsh advfirewall firewall delete rule name="' + NomeRegra + '"';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Programa, Base, Comandos: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  Programa := ExpandConstant('{app}\{#AppExe}');
+  Base := 'netsh advfirewall firewall add rule name="' + NomeRegra + '" dir=in action=allow profile=private program="' + Programa + '" enable=yes';
+  // Remove a regra anterior (o erro dessa etapa é ignorado) e cria TCP 47800 e UDP 47801 de entrada.
+  Comandos := ComandoRemoverRegra + ' & ' + Base + ' protocol=TCP localport=47800 & ' + Base + ' protocol=UDP localport=47801';
+  if not ExecutarElevado(Comandos) then
+    SuppressibleMsgBox('Não foi possível liberar o Sistema Casa & Metas no firewall do Windows (a permissão de administrador foi negada ou falhou). ' +
+      'Sem isso, os celulares não vão encontrar o PC na rede. Para corrigir, instale novamente e aceite o pedido de permissão.',
+      mbError, MB_OK, IDOK);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    ExecutarElevado(ComandoRemoverRegra);  // melhor esforço: se o UAC for negado, a regra órfã é inofensiva
+end;

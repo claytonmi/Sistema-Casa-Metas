@@ -38,6 +38,31 @@ dotnet run --project src/Financas.App
 
 O script limpa `artifacts/publish`, publica o aplicativo (self-contained, win-x64) e, se o [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 ou superior estiver instalado, gera o instalador em `artifacts\installer`. Sem o Inno Setup, só a publicação é feita.
 
+## App Android
+
+O app do celular (`src/Financas.Mobile`) é empacotado como APK pelo `publish.ps1` e vai para `artifacts/publish/app/CasaMetas.apk` (com `versao.txt`), de onde o PC o oferece ao celular. Requer o workload `maui-android` e uma keystore de assinatura.
+
+Gere a keystore uma única vez (fora do repositório) e **guarde uma cópia segura**: sem a mesma chave, o celular não aceita atualizar o app.
+
+```powershell
+keytool -genkeypair -v -keystore C:\Chaves\casametas.keystore -alias casametas -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Antes de rodar `.\publish.ps1`, defina as variáveis de ambiente (o alias é sempre `casametas`):
+
+```powershell
+$env:CASAMETAS_KEYSTORE = "C:\Chaves\casametas.keystore"
+$env:CASAMETAS_KEYSTORE_SENHA = "<senha da keystore>"
+```
+
+Sem projeto, workload ou keystore, o script avisa e gera o pacote sem APK. Arquivos `*.keystore` e `*.jks` estão no `.gitignore` e nunca devem ser versionados.
+
+## Vincular celular
+
+1. Instale o Sistema Casa & Metas v2 no PC; o instalador pede permissão de administrador uma vez para liberar o programa no firewall (rede privada, TCP 47800 e UDP 47801). Se negar, os celulares não encontram o PC até reinstalar.
+2. No PC, abra o diálogo **Adicionar celular** para ver o QR code e o endereço de download do APK.
+3. No celular (mesma rede Wi-Fi), instale o APK, abra o app e leia o QR code para vincular. A partir daí a sincronização ocorre ao abrir o app ou ao tocar em Sincronizar.
+
 ## Estrutura da solução
 
 | Projeto | Papel |
