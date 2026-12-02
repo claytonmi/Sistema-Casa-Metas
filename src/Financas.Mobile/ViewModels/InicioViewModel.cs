@@ -24,16 +24,18 @@ public partial class InicioViewModel : ObservableObject
     private readonly LancamentosViewModel _lancamentos;
     private readonly INavegacao _navegacao;
     private readonly Func<PersonalizarPainelViewModel> _novoPersonalizar;
+    private readonly IFonteTemaGrafico _tema;
 
     private int _versaoCarga;
     private bool _ocupado;
 
     public InicioViewModel(
         ResumoService resumo, PainelService painel, GraficoViewModelFactory fabrica, SincronizacaoViewModel status,
-        LancamentosViewModel lancamentos, IRelogio relogio, INavegacao navegacao, Func<PersonalizarPainelViewModel> novoPersonalizar)
+        LancamentosViewModel lancamentos, IRelogio relogio, INavegacao navegacao, Func<PersonalizarPainelViewModel> novoPersonalizar,
+        IFonteTemaGrafico tema)
     {
-        (_resumo, _painel, _fabrica, _lancamentos, _navegacao, _novoPersonalizar) =
-            (resumo, painel, fabrica, lancamentos, navegacao, novoPersonalizar);
+        (_resumo, _painel, _fabrica, _lancamentos, _navegacao, _novoPersonalizar, _tema) =
+            (resumo, painel, fabrica, lancamentos, navegacao, novoPersonalizar, tema);
         Ano = relogio.Hoje.Year;
         Mes = relogio.Hoje.Month;
         TituloMes = LancamentosCelular.TituloMes(Ano, Mes);
@@ -42,12 +44,15 @@ public partial class InicioViewModel : ObservableObject
         status.Sincronizou += (_, _) => Observar(_navegacao.NaUiAsync(() => _ = CarregarAsync()), "Inicio.Sincronizou");
 
         // Tema claro/escuro do sistema: refaz as cores dos gráficos (o evento chega na thread da UI).
-        if (Microsoft.Maui.Controls.Application.Current is { } app)
-            app.RequestedThemeChanged += (_, e) =>
+        tema.Mudou += (_, _) =>
+        {
+            try
             {
-                try { foreach (var g in Graficos) g.AplicarTema(e.RequestedTheme == AppTheme.Dark); }
-                catch (Exception ex) { Registro.Erro(ex, "Inicio.Tema"); }
-            };
+                var atual = tema.Atual;
+                foreach (var g in Graficos) g.AplicarTema(atual);
+            }
+            catch (Exception ex) { Registro.Erro(ex, "Inicio.Tema"); }
+        };
     }
 
     public ObservableCollection<CardResumo> Cards { get; } = [];
@@ -77,8 +82,6 @@ public partial class InicioViewModel : ObservableObject
     partial void OnAvisoChanged(string? value) => TemAviso = !string.IsNullOrEmpty(value);
     partial void OnTextoEstadoChanged(string? value) => TemEstado = !string.IsNullOrEmpty(value);
 
-    private static bool Escuro => Microsoft.Maui.Controls.Application.Current?.RequestedTheme == AppTheme.Dark;
-
     private static void Observar(Task tarefa, string onde) =>
         tarefa.ContinueWith(t => Registro.Erro(t.Exception!, onde), CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
@@ -99,7 +102,7 @@ public partial class InicioViewModel : ObservableObject
             var dados = await Task.Run(() => LerAsync(ano, mes));
             if (versao != _versaoCarga) return;
 
-            var escuro = Escuro;
+            var tema = _tema.Atual;
             Cards.Clear();
             foreach (var c in InicioCelular.Cards(dados.Resumo)) Cards.Add(c);
 
@@ -112,7 +115,7 @@ public partial class InicioViewModel : ObservableObject
 
             TextoEstado = InicioCelular.TextoEstado(dados.Estado);
             Graficos.Clear();
-            foreach (var g in dados.Graficos) Graficos.Add(new GraficoCelular(g, escuro));
+            foreach (var g in dados.Graficos) Graficos.Add(new GraficoCelular(g, tema));
 
             if (Aviso == SincronizadorCelular.MensagemErroInesperado) Aviso = null;
         }

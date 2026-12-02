@@ -9,6 +9,7 @@ using Financas.Mobile.Infra;
 using Financas.Mobile.ViewModels;
 using Financas.Mobile.Views;
 using Financas.App.ViewModels.Graficos;
+using Financas.Mobile.ViewModels.Graficos;
 using LiveChartsCore.SkiaSharpView.Maui;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using ZXing.Net.Maui.Controls;
@@ -72,6 +73,7 @@ public static class MauiProgram
         s.AddSingleton<SincronizacaoViewModel>();
         s.AddSingleton<ConsultaLancamentosCelular>();
         s.AddSingleton<LancamentosViewModel>();
+        s.AddSingleton<IFonteTemaGrafico, TemaGraficoCelular>();
         s.AddSingleton<GraficoViewModelFactory>();
         s.AddSingleton<InicioViewModel>();
         s.AddTransient<PersonalizarPainelViewModel>();

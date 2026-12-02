@@ -45,6 +45,7 @@
   <ItemGroup>
     <Compile Include="..\Financas.App\ViewModels\Graficos\GraficoCardViewModel.cs" Link="ViewModels\Graficos\Compartilhado\GraficoCardViewModel.cs" />
     <Compile Include="..\Financas.App\ViewModels\Graficos\GraficoViewModelFactory.cs" Link="ViewModels\Graficos\Compartilhado\GraficoViewModelFactory.cs" />
+    <Compile Include="..\Financas.App\ViewModels\Graficos\TemaGrafico.cs" Link="ViewModels\Graficos\Compartilhado\TemaGrafico.cs" />
   </ItemGroup>
 
   <!-- EF Core e SQLite usam reflexão: no Release não deixar o trimmer cortar nada deles (não há aparelho para testar). -->

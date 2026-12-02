@@ -219,6 +219,7 @@ public partial class App : System.Windows.Application
         s.AddSingleton<MainWindow>();
         s.AddSingleton<InicioPage>();
         s.AddSingleton<InicioViewModel>();
+        s.AddSingleton<IFonteTemaGrafico, TemaGraficoWpf>();
         s.AddSingleton<GraficoViewModelFactory>();
         s.AddTransient<PersonalizarPainelViewModel>();
         s.AddSingleton<Func<PersonalizarPainelViewModel>>(sp => () => sp.GetRequiredService<PersonalizarPainelViewModel>());

@@ -91,12 +91,39 @@
                                     <Label Text="{Binding Titulo}" FontAttributes="Bold" />
                                     <Label Text="{Binding MensagemVazia}" IsVisible="{Binding Vazio}" Margin="0,12" HorizontalTextAlignment="Center"
                                            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
-                                    <lvc:PieChart IsVisible="{Binding MostrarRosca}" HeightRequest="{Binding Altura}"
-                                                  Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
-                                                  LegendTextPaint="{Binding PincelTexto}" />
+                                    <!-- Rosca com o total (ou saldo) no centro e legenda própria embaixo: valor e percentual. -->
+                                    <VerticalStackLayout IsVisible="{Binding MostrarRosca}" Spacing="8">
+                                        <Grid HeightRequest="{Binding Altura}">
+                                            <lvc:PieChart Series="{Binding Series}" LegendPosition="Hidden" BackgroundColor="Transparent"
+                                                          TooltipBackgroundPaint="{Binding Card.PincelDicaFundo}"
+                                                          TooltipTextPaint="{Binding Card.PincelDicaTexto}" AnimationsSpeed="00:00:00.350" />
+                                            <VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True">
+                                                <Label Text="{Binding RotuloCentro}" FontSize="12" HorizontalTextAlignment="Center"
+                                                       TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                                <Label Text="{Binding ValorCentro}" FontSize="15" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+                                            </VerticalStackLayout>
+                                        </Grid>
+                                        <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Legenda}">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="g:LegendaCelular">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                                                        <BoxView WidthRequest="10" HeightRequest="10" CornerRadius="3" Color="{Binding Cor}"
+                                                                 VerticalOptions="Center" />
+                                                        <Label Grid.Column="1" Text="{Binding Nome}" LineBreakMode="TailTruncation" VerticalOptions="Center" />
+                                                        <Label Grid.Column="2" Text="{Binding Valor}" VerticalOptions="Center"
+                                                               TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                                        <Label Grid.Column="3" Text="{Binding Percentual}" FontAttributes="Bold" WidthRequest="44"
+                                                               HorizontalTextAlignment="End" VerticalOptions="Center" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </VerticalStackLayout>
+                                    </VerticalStackLayout>
                                     <lvc:CartesianChart IsVisible="{Binding MostrarCartesiano}" HeightRequest="{Binding Altura}"
-                                                        Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
-                                                        LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}" />
+                                                        Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}" BackgroundColor="Transparent"
+                                                        LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding Card.PincelTexto}"
+                                                        TooltipBackgroundPaint="{Binding Card.PincelDicaFundo}"
+                                                        TooltipTextPaint="{Binding Card.PincelDicaTexto}" AnimationsSpeed="00:00:00.350" />
                                 </VerticalStackLayout>
                             </Border>
                         </DataTemplate>

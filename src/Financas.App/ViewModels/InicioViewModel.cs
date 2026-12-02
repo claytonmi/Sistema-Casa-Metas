@@ -31,7 +31,8 @@ public partial class InicioViewModel : ObservableObject
     public InicioViewModel(
         ResumoService resumo, PainelService painel, GraficoViewModelFactory fabrica,
         MesNavegavel mes, IRelogio relogio, IDialogos dialogos, INavegacao navegacao,
-        Func<PersonalizarPainelViewModel> novoPersonalizar, DispositivoService dispositivos, UsuarioService usuarios)
+        Func<PersonalizarPainelViewModel> novoPersonalizar, DispositivoService dispositivos, UsuarioService usuarios,
+        IFonteTemaGrafico tema)
     {
         _dispositivos = dispositivos;
         _usuarios = usuarios;
@@ -44,6 +45,12 @@ public partial class InicioViewModel : ObservableObject
         _navegacao = navegacao;
         _novoPersonalizar = novoPersonalizar;
         Mes.PropertyChanged += AoMudarMes;
+        // Tema trocado nas Configurações ou pelo sistema: os gráficos na tela trocam as cores na hora.
+        tema.Mudou += (_, _) =>
+        {
+            var atual = tema.Atual;
+            foreach (var g in Graficos) g.AplicarTema(atual);
+        };
     }
 
     public MesNavegavel Mes { get; }

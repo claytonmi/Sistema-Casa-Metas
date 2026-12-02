@@ -50,6 +50,7 @@ public static class TelaWpf
             {
                 recursos.Add(new Wpf.Ui.Markup.ThemesDictionary { Theme = tema });
                 recursos.Add(new Wpf.Ui.Markup.ControlsDictionary());
+                LigarUiApplication();
             }
             try { await acao(); }
             finally
@@ -61,5 +62,20 @@ public static class TelaWpf
         if (Task.WhenAny(tarefa, Task.Delay(TimeSpan.FromSeconds(60))).GetAwaiter().GetResult() != tarefa)
             throw new TimeoutException("a tela não respondeu");
         tarefa.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// O WPF-UI guarda numa estática (UiApplication.Current) a Application do primeiro uso, mas só se ela já tinha os
+    /// recursos do WPF-UI; senão passa a usar um dicionário próprio para sempre e o ApplicationThemeManager troca o
+    /// tema nele, não na Application. Aqui os recursos entram e saem a cada teste: refaz o vínculo para que a troca de
+    /// tema em tela (como nas Configurações) aja sobre os recursos que a tela usa.
+    /// </summary>
+    private static void LigarUiApplication()
+    {
+        var campo = typeof(Wpf.Ui.UiApplication)
+            .GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .Single(f => f.FieldType == typeof(Wpf.Ui.UiApplication));
+        campo.SetValue(null, null);
+        Assert.Same(System.Windows.Application.Current.Resources, Wpf.Ui.UiApplication.Current.Resources);
     }
 }

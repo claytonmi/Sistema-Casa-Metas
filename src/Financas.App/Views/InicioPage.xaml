@@ -18,13 +18,55 @@
         <conv:CorValorConverter x:Key="CorValor" />
         <conv:LarguraGraficoConverter x:Key="LarguraGrafico" />
         <DataTemplate x:Key="ModeloVazio" />
+        <!-- Gráficos com fundo transparente (o padrão do LiveCharts é branco: no tema escuro virava um retângulo claro
+             dentro do cartão); textos, grade e dica nas cores do tema, refeitas quando o tema muda (GraficoCardViewModel). -->
         <DataTemplate x:Key="ModeloRosca">
-            <lvc:PieChart Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
-                          LegendTextPaint="{Binding PincelTexto}" infra:RolagemRepassada.Ativa="True" />
+            <!-- Rosca à esquerda com o total no centro; legenda própria à direita com valor e percentual. -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="200" />
+                    <ColumnDefinition Width="Auto" MaxWidth="300" />
+                </Grid.ColumnDefinitions>
+                <lvc:PieChart Background="Transparent" Series="{Binding Series}" LegendPosition="Hidden"
+                              TooltipBackgroundPaint="{Binding PincelDicaFundo}" TooltipTextPaint="{Binding PincelDicaTexto}"
+                              TooltipTextSize="13" AnimationsSpeed="00:00:00.350"
+                              infra:RolagemRepassada.Ativa="True" />
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock Text="{Binding RotuloCentro}" HorizontalAlignment="Center" FontSize="12"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{Binding ValorCentro}" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" />
+                </StackPanel>
+                <!-- Uma linha por fatia (no máximo GraficoViewModelFactory.MaximoFatias, o resto vira "Demais"): cabe no cartão. -->
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Legenda}" VerticalAlignment="Center" Margin="12,0,4,0"
+                              Grid.IsSharedSizeScope="True">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" MaxWidth="130" SharedSizeGroup="Nome" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Valor" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Percentual" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="10" Height="10" CornerRadius="3" Background="{Binding Cor}"
+                                        VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding Nome}" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Nome}" Margin="0,0,12,0" />
+                                <TextBlock Grid.Column="2" Text="{Binding Valor}" TextAlignment="Right" Margin="0,0,10,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Column="3" Text="{Binding Percentual}" FontWeight="SemiBold" TextAlignment="Right"
+                                           MinWidth="34" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="ModeloCartesiano">
-            <lvc:CartesianChart Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
-                                LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}"
+            <lvc:CartesianChart Background="Transparent" Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
+                                LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}" LegendTextSize="13"
+                                TooltipBackgroundPaint="{Binding PincelDicaFundo}" TooltipTextPaint="{Binding PincelDicaTexto}"
+                                TooltipTextSize="13" AnimationsSpeed="00:00:00.350"
                                 infra:RolagemRepassada.Ativa="True" />
         </DataTemplate>
         <SolidColorBrush x:Key="CorRecebido" Color="#2E9E5B" />

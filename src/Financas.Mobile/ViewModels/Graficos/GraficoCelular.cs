@@ -1,26 +1,25 @@
-using CommunityToolkit.Mvvm.ComponentModel;
 using Financas.App.ViewModels.Graficos;
 using LiveChartsCore;
 using LiveChartsCore.Measure;
 using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
-using SkiaSharp;
 
 namespace Financas.Mobile.ViewModels.Graficos;
 
+/// <summary>Uma linha da legenda da rosca no celular (a cor já convertida para o MAUI).</summary>
+public sealed record LegendaCelular(string Nome, Color Cor, string Valor, string Percentual);
+
 /// <summary>
 /// Um gráfico do Início no celular: o cartão montado pelo mesmo <see cref="GraficoViewModelFactory"/> do Windows, sempre
-/// com largura total (o Tamanho Metade/Inteiro é ignorado) e com textos na cor do tema claro/escuro do sistema.
+/// com largura total (o Tamanho Metade/Inteiro é ignorado). As cores do tema (textos, grade, dica) ficam no
+/// <see cref="Card"/>, refeitas por <see cref="AplicarTema"/>; a tela liga-se a elas por Card.PincelTexto etc.
 /// </summary>
-public partial class GraficoCelular : ObservableObject
+public sealed class GraficoCelular
 {
-    private static readonly SKColor TextoClaro = new(0x4B, 0x55, 0x63);  // tema claro: cinza escuro
-    private static readonly SKColor TextoEscuro = new(0xD1, 0xD5, 0xDB); // tema escuro: cinza claro
-
-    public GraficoCelular(GraficoCardViewModel card, bool escuro)
+    public GraficoCelular(GraficoCardViewModel card, TemaGrafico tema)
     {
         Card = card;
-        AplicarTema(escuro);
+        Legenda = card.Legenda.Select(l => new LegendaCelular(l.Nome, Color.FromArgb(l.Cor), l.Valor, l.Percentual)).ToList();
+        AplicarTema(tema);
     }
 
     public GraficoCardViewModel Card { get; }
@@ -33,20 +32,16 @@ public partial class GraficoCelular : ObservableObject
     public ISeries[] Series => Card.Series;
     public Axis[] XAxes => Card.XAxes;
     public Axis[] YAxes => Card.YAxes;
+    public LegendPosition PosicaoLegenda => Card.PosicaoLegenda;
 
-    /// <summary>No celular a legenda da rosca vai embaixo: à direita ela espreme o gráfico na tela estreita.</summary>
-    public LegendPosition PosicaoLegenda => Card.EhRosca ? LegendPosition.Bottom : Card.PosicaoLegenda;
+    /// <summary>Rosca: legenda própria embaixo (valor e percentual) e o total/saldo no centro.</summary>
+    public IReadOnlyList<LegendaCelular> Legenda { get; }
+    public string? RotuloCentro => Card.RotuloCentro;
+    public string? ValorCentro => Card.ValorCentro;
 
-    /// <summary>Altura do gráfico; a rosca leva a legenda embaixo e precisa de mais espaço.</summary>
-    public double Altura => Card.EhRosca ? 320 : 260;
-
-    [ObservableProperty] public partial SolidColorPaint PincelTexto { get; set; } = new(TextoClaro);
+    /// <summary>Altura do gráfico em si (a legenda da rosca fica abaixo, fora dele).</summary>
+    public double Altura => Card.EhRosca ? 220 : 260;
 
     /// <summary>Chamado na thread da UI (ao montar e quando o tema do sistema muda).</summary>
-    public void AplicarTema(bool escuro)
-    {
-        var cor = escuro ? TextoEscuro : TextoClaro;
-        PincelTexto = new SolidColorPaint(cor);
-        foreach (var eixo in Card.XAxes.Concat(Card.YAxes)) eixo.LabelsPaint = new SolidColorPaint(cor);
-    }
+    public void AplicarTema(TemaGrafico tema) => Card.AplicarTema(tema);
 }
