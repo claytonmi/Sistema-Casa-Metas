@@ -1,5 +1,6 @@
 using Financas.Application.Lancamentos;
 using Financas.Application.Sincronizacao.Celular;
+using Financas.Domain;
 
 namespace Financas.Application.Tests;
 
@@ -34,6 +35,10 @@ public class VisualLancamentoCelularTests
     [InlineData("Outros", IconeCategoria.Outros)]
     [InlineData("Outras receitas", IconeCategoria.Dinheiro)]
     [InlineData("  pets  ", IconeCategoria.Pets)]
+    [InlineData("Renda fixa", IconeCategoria.Investimentos)] // expressão ganha de "renda" (salário)
+    [InlineData("Renda", IconeCategoria.Dinheiro)]
+    [InlineData("Reserva de hotel", IconeCategoria.Viagem)] // Viagem vem antes de Investimentos
+    [InlineData("Reserva de emergência", IconeCategoria.Investimentos)]
     public void IconeDe_NomesConhecidos(string nome, IconeCategoria esperado) =>
         Assert.Equal(esperado, VisualLancamentoCelular.IconeDe(nome));
 
@@ -43,6 +48,8 @@ public class VisualLancamentoCelularTests
     [InlineData("   ")]
     [InlineData("Casamento")] // "casa" só vale como palavra inteira
     [InlineData("Xyz")]
+    [InlineData("Contabilidade")] // "conta" só vale como palavra inteira
+    [InlineData("Contador")]
     public void IconeDe_Desconhecido_FicaSemIcone(string? nome) =>
         Assert.Equal(IconeCategoria.Nenhum, VisualLancamentoCelular.IconeDe(nome));
 
@@ -70,6 +77,10 @@ public class VisualLancamentoCelularTests
     public void TamanhoValorEmDestaque_DiminuiParaValoresLongos()
     {
         Assert.Equal(46, VisualLancamentoCelular.TamanhoValorEmDestaque("R$ 1.234,56"));
+        Assert.Equal(46, VisualLancamentoCelular.TamanhoValorEmDestaque(new string('x', 11)));
+        Assert.Equal(38, VisualLancamentoCelular.TamanhoValorEmDestaque(new string('x', 12)));
+        Assert.Equal(38, VisualLancamentoCelular.TamanhoValorEmDestaque(new string('x', 14)));
+        Assert.Equal(30, VisualLancamentoCelular.TamanhoValorEmDestaque(new string('x', 15)));
         Assert.Equal(38, VisualLancamentoCelular.TamanhoValorEmDestaque("R$ 123.456,78"));
         Assert.Equal(30, VisualLancamentoCelular.TamanhoValorEmDestaque("R$ 12.345.678,90"));
     }
@@ -90,4 +101,34 @@ public class VisualLancamentoCelularTests
         Assert.Equal("Salvar alterações", VisualLancamentoCelular.TextoSalvar(novo: false, salvando: false));
         Assert.Equal("Salvando…", VisualLancamentoCelular.TextoSalvar(novo: true, salvando: true));
     }
+
+    [Fact]
+    public void DescricaoVencimento_ParaLeitorDeTela() =>
+        Assert.Equal("Vencimento: Hoje", VisualLancamentoCelular.DescricaoVencimento("Hoje"));
+
+    [Fact]
+    public void TipoAposEscolha_SoMudaNaCriacao()
+    {
+        Assert.Equal(TipoLancamento.Recebimento, VisualLancamentoCelular.TipoAposEscolha(novo: true, TipoLancamento.Despesa, TipoLancamento.Recebimento));
+        Assert.Equal(TipoLancamento.Despesa, VisualLancamentoCelular.TipoAposEscolha(novo: false, TipoLancamento.Despesa, TipoLancamento.Recebimento));
+    }
+
+    [Fact]
+    public void IndiceCategoria_AchaAEditadaOuNenhuma()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+        Assert.Equal(1, VisualLancamentoCelular.IndiceCategoria([a, b], b));
+        Assert.Equal(-1, VisualLancamentoCelular.IndiceCategoria([a, b], null)); // troca de tipo: escolha descartada
+        Assert.Equal(-1, VisualLancamentoCelular.IndiceCategoria([a], b));
+        Assert.Equal(-1, VisualLancamentoCelular.IndiceCategoria([], a));
+    }
+
+    [Theory]
+    [InlineData(null, TipoRepeticao.Unico, false)]
+    [InlineData("  ", TipoRepeticao.Unico, false)]
+    [InlineData("nota", TipoRepeticao.Unico, true)]
+    [InlineData(null, TipoRepeticao.FixoMensal, true)]
+    [InlineData(null, TipoRepeticao.Parcelado, true)]
+    public void MaisOpcoesAbertasAoEditar_SeHaObservacaoOuRepeticao(string? observacao, TipoRepeticao repeticao, bool esperado) =>
+        Assert.Equal(esperado, VisualLancamentoCelular.MaisOpcoesAbertasAoEditar(observacao, repeticao));
 }

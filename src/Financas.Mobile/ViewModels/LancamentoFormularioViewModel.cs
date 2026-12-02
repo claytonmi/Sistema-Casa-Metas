@@ -32,7 +32,7 @@ public partial class LancamentoFormularioViewModel(
         nameof(TemMensagemErro), nameof(RotuloValor), nameof(RotuloJaPago), nameof(MostraParcelas),
         nameof(MostraDataFim), nameof(MostraDatePickerFim), nameof(Tipo), nameof(Repeticao),
         nameof(IsDespesa), nameof(IsRecebimento), nameof(ValorEmDestaque), nameof(RotuloVencimento), nameof(TextoSalvar),
-        nameof(GlifoMaisOpcoes), nameof(SemCategorias), nameof(TamanhoValorEmDestaque), nameof(LegendaValor),
+        nameof(GlifoMaisOpcoes), nameof(SemCategorias), nameof(TamanhoValorEmDestaque), nameof(LegendaValor), nameof(DescricaoVencimento),
     ];
 
     private Guid _id;
@@ -87,6 +87,7 @@ public partial class LancamentoFormularioViewModel(
     public double TamanhoValorEmDestaque => VisualLancamentoCelular.TamanhoValorEmDestaque(ValorEmDestaque);
     public string LegendaValor => VisualLancamentoCelular.LegendaValor(Repeticao, IsNovo);
     public string RotuloVencimento => Vencimento is { } v ? VisualLancamentoCelular.RotuloData(DateOnly.FromDateTime(v), relogio.Hoje) : "Escolher data";
+    public string DescricaoVencimento => VisualLancamentoCelular.DescricaoVencimento(RotuloVencimento);
     public string TextoSalvar => VisualLancamentoCelular.TextoSalvar(IsNovo, Salvando);
     public bool IsParcelado => Repeticao == TipoRepeticao.Parcelado;
     /// <summary>Tipo e repetição só se escolhem na criação (como no Windows).</summary>
@@ -141,11 +142,11 @@ public partial class LancamentoFormularioViewModel(
         Vencimento = l.DataVencimento.ToDateTime(TimeOnly.MinValue);
         Observacao = l.Observacao ?? "";
         // Na edição, abre "Mais opções" se já houver observação ou repetição, para não esconder o que existe.
-        MaisOpcoesAbertas = Observacao.Trim().Length > 0 || Repeticao != TipoRepeticao.Unico;
+        MaisOpcoesAbertas = VisualLancamentoCelular.MaisOpcoesAbertasAoEditar(Observacao, Repeticao);
         AvisoEscopo = FormularioLancamentoCelular.AvisoEscopo(_escopo);
         _preparando = false;
         await RecarregarCategoriasAsync();
-        CategoriaIndice = _categorias.FindIndex(c => c.Id == l.CategoriaId);
+        CategoriaIndice = VisualLancamentoCelular.IndiceCategoria(_categorias.Select(c => c.Id).ToList(), l.CategoriaId);
         NotificarModo();
     }
 
@@ -192,8 +193,7 @@ public partial class LancamentoFormularioViewModel(
     /// <summary>O tipo só muda na criação (como no seletor antigo, que ficava desabilitado na edição).</summary>
     private void EscolherTipo(TipoLancamento tipo)
     {
-        if (!PodeMudarTipo) return;
-        TipoIndice = Array.IndexOf(TiposValor, tipo);
+        TipoIndice = Array.IndexOf(TiposValor, VisualLancamentoCelular.TipoAposEscolha(IsNovo, Tipo, tipo));
     }
 
     [RelayCommand]
@@ -241,6 +241,7 @@ public partial class LancamentoFormularioViewModel(
         OnPropertyChanged(nameof(TamanhoValorEmDestaque));
         OnPropertyChanged(nameof(LegendaValor));
         OnPropertyChanged(nameof(RotuloVencimento));
+        OnPropertyChanged(nameof(DescricaoVencimento));
         OnPropertyChanged(nameof(TextoSalvar));
         OnPropertyChanged(nameof(GlifoMaisOpcoes));
         OnPropertyChanged(nameof(SemCategorias));

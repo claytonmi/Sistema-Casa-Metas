@@ -20,7 +20,7 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <Label Text="{Binding Titulo}" Style="{StaticResource FolhaTitulo}" VerticalOptions="Center" />
                         <Border Grid.Column="1" Style="{StaticResource FolhaCampo}" StrokeShape="Ellipse" Padding="0"
-                                WidthRequest="40" HeightRequest="40" MinimumHeightRequest="40"
+                                WidthRequest="48" HeightRequest="48" MinimumHeightRequest="48"
                                 SemanticProperties.Description="Fechar sem salvar">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding CancelarCommand}" />
@@ -161,7 +161,7 @@
                                 </HorizontalStackLayout>
                                 <!-- Seletor de data invisível por cima: o toque abre o calendário do Android. -->
                                 <DatePicker Date="{Binding Vencimento}" Format="dd/MM/yyyy" Opacity="0"
-                                            HorizontalOptions="Fill" VerticalOptions="Fill" SemanticProperties.Description="Vencimento" />
+                                            HorizontalOptions="Fill" VerticalOptions="Fill" SemanticProperties.Description="{Binding DescricaoVencimento}" />
                             </Grid>
                             <HorizontalStackLayout Grid.Column="1" Spacing="8" IsVisible="{Binding MostraJaPago}" VerticalOptions="Center"
                                                    SemanticProperties.Description="{Binding RotuloJaPago}">
@@ -235,19 +235,22 @@
                             </Border>
                         </VerticalStackLayout>
 
-                        <!-- Fora de "Mais opções" para nunca ficar escondido -->
+                        <!-- Fora de "Mais opções" para nunca ficar escondido (o erro ao salvar fica no rodapé, junto do botão) -->
                         <Label Text="{Binding ErroParcelas}" IsVisible="{Binding TemErroParcelas}" Style="{StaticResource FolhaErro}" />
-                        <Label Text="{Binding MensagemErro}" IsVisible="{Binding TemMensagemErro}" Style="{StaticResource FolhaErro}" />
                     </VerticalStackLayout>
                 </ScrollView>
 
-                <!-- Salvar: fora da rolagem, sempre visível -->
-                <Grid x:Name="Rodape" Grid.Row="2">
-                    <Button Text="{Binding TextoSalvar}" Command="{Binding SalvarCommand}" Style="{StaticResource FolhaBotaoSalvar}" />
-                    <ActivityIndicator IsRunning="{Binding Salvando}" IsVisible="{Binding Salvando}" Color="{StaticResource FolhaBotaoTexto}"
-                                       HorizontalOptions="End" VerticalOptions="Center" Margin="0,0,18,0" WidthRequest="22" HeightRequest="22"
-                                       InputTransparent="True" />
-                </Grid>
+                <!-- Salvar e o erro ao salvar: fora da rolagem, sempre visíveis -->
+                <VerticalStackLayout x:Name="Rodape" Grid.Row="2" Spacing="8">
+                    <Label Text="{Binding MensagemErro}" IsVisible="{Binding TemMensagemErro}" Style="{StaticResource FolhaErro}"
+                           HorizontalTextAlignment="Center" />
+                    <Grid>
+                        <Button Text="{Binding TextoSalvar}" Command="{Binding SalvarCommand}" Style="{StaticResource FolhaBotaoSalvar}" />
+                        <ActivityIndicator IsRunning="{Binding Salvando}" IsVisible="{Binding Salvando}" Color="{StaticResource FolhaBotaoTexto}"
+                                           HorizontalOptions="End" VerticalOptions="Center" Margin="0,0,18,0" WidthRequest="22" HeightRequest="22"
+                                           InputTransparent="True" />
+                    </Grid>
+                </VerticalStackLayout>
             </Grid>
         </Border>
     </Grid>

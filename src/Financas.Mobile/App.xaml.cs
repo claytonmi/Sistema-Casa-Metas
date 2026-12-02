@@ -3,7 +3,6 @@ using Financas.Application.Sincronizacao.Celular;
 using Financas.Mobile.Infra;
 using Financas.Mobile.ViewModels;
 using Financas.Mobile.Views;
-using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific;
 
 namespace Financas.Mobile;
 
@@ -23,8 +22,6 @@ public partial class App : Microsoft.Maui.Controls.Application
     public App(InicializacaoCelular inicializacao, ServicoSincronizacaoCelular servico, SincronizacaoViewModel status, Navegacao navegacao)
     {
         InitializeComponent();
-        // Teclado aberto encolhe a tela (em vez de cobri-la): o "Salvar" do formulário continua alcançável.
-        On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
         (_inicializacao, _servico, _status, _navegacao) = (inicializacao, servico, status, navegacao);
     }
 

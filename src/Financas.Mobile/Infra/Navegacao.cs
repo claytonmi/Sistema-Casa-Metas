@@ -1,4 +1,5 @@
 using Financas.Mobile.Views;
+using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific;
 
 namespace Financas.Mobile.Infra;
 
@@ -31,6 +32,7 @@ public sealed class Navegacao(IServiceProvider servicos) : INavegacao
     private readonly SemaphoreSlim _trava = new(1, 1);
     private SincronizandoPage? _sincronizando;
     private volatile bool _desejado;
+    private readonly HashSet<Page> _folhas = [];
 
     public Window? Janela { get; set; }
 
@@ -75,7 +77,16 @@ public sealed class Navegacao(IServiceProvider servicos) : INavegacao
     public Task AbrirFolhaAsync(Func<Page> criar) => MainThread.InvokeOnMainThreadAsync(async () =>
     {
         if (Janela?.Page?.Navigation is not { } nav) return;
-        await nav.PushModalAsync(criar(), animated: false);
+        var pagina = criar();
+        // Antes do push: o MAUI copia o modo do teclado da Activity para a janela do modal ao criá-la.
+        _folhas.Add(pagina);
+        TecladoEncolheTela(true);
+        try { await nav.PushModalAsync(pagina, animated: false); }
+        catch
+        {
+            SairDaFolha(pagina);
+            throw;
+        }
     });
 
     public Task FecharAsync(Page pagina) => MainThread.InvokeOnMainThreadAsync(async () =>
@@ -83,7 +94,27 @@ public sealed class Navegacao(IServiceProvider servicos) : INavegacao
         // Só tira a página se ela ainda for a do topo da pilha (o Voltar pode já tê-la fechado).
         if (pagina.Navigation.ModalStack.LastOrDefault() == pagina) await pagina.Navigation.PopModalAsync(animated: false);
         else if (pagina.Navigation.NavigationStack.LastOrDefault() == pagina) await pagina.Navigation.PopAsync();
+        if (!pagina.Navigation.ModalStack.Contains(pagina)) SairDaFolha(pagina);
     });
+
+    /// <summary>
+    /// Teclado nas folhas (MAUI 10.0.110): o padrão do app é Pan (default de
+    /// <c>Application.WindowSoftInputModeAdjust</c>), e com Pan o SafeAreaEdges do MAUI consome os recuos e ignora o
+    /// teclado (SafeAreaExtensions: AdjustPan → WindowInsetsCompat.Consumed). Por isso o modo vira Resize só enquanto
+    /// uma folha está aberta e volta a Pan ao fechar; o resto do app não muda. Não há folga dupla: abaixo do API 30 a
+    /// janela do modal não é edge-to-edge, o sistema a encolhe e consome o recuo do teclado (o SafeArea recebe 0);
+    /// do API 30 em diante o modal é edge-to-edge, o sistema não encolhe e o SafeAreaEdges="All" da folha aplica o
+    /// recuo (e zera o que a própria margem já cobre).
+    /// </summary>
+    private static void TecladoEncolheTela(bool encolhe) =>
+        Microsoft.Maui.Controls.Application.Current?
+            .On<Microsoft.Maui.Controls.PlatformConfiguration.Android>()
+            .UseWindowSoftInputModeAdjust(encolhe ? WindowSoftInputModeAdjust.Resize : WindowSoftInputModeAdjust.Pan);
+
+    private void SairDaFolha(Page pagina)
+    {
+        if (_folhas.Remove(pagina) && _folhas.Count == 0) TecladoEncolheTela(false);
+    }
 
     public Task IrParaLancamentosAsync() => MainThread.InvokeOnMainThreadAsync(async () =>
     {
@@ -97,6 +128,8 @@ public sealed class Navegacao(IServiceProvider servicos) : INavegacao
         try
         {
             await EsconderAsync();
+            // A raiz nova descarta os modais da antiga, folhas incluídas.
+            foreach (var folha in _folhas.ToList()) SairDaFolha(folha);
             Janela!.Page = criar();
             await AplicarAsync();
         }

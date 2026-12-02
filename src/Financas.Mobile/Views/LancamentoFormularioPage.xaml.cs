@@ -36,7 +36,8 @@ public partial class LancamentoFormularioPage : ContentPage
         try
         {
             AjustarAltura();
-            Folha.TranslationY = Math.Max(Raiz.Height, 600);
+            // Começa abaixo da tela mesmo numa folha alta (ou antes de medida): nada aparece antes da animação.
+            Folha.TranslationY = Math.Max(Math.Max(Raiz.Height, Folha.Height), 2000);
             await Folha.TranslateToAsync(0, 0, 260, Easing.CubicOut);
         }
         catch (Exception ex)
@@ -79,6 +80,14 @@ public partial class LancamentoFormularioPage : ContentPage
         }
         try { await Fechar.FecharAsync(this); }
         catch (Exception ex) { Registro.Erro(ex, "Formulario.Fechar"); }
+
+        // Não saiu da pilha (falha, ou outra tela por cima): a folha volta ao lugar e o ✕/Voltar funcionam de novo,
+        // em vez de deixar a pessoa presa numa tela escurecida.
+        if (Navigation.ModalStack.Contains(this))
+        {
+            Folha.TranslationY = 0;
+            _fechando = false;
+        }
     }
 }
 
