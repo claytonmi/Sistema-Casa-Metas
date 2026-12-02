@@ -2,6 +2,9 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
+# Limpa a saída anterior para não publicar arquivos obsoletos junto.
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue artifacts/publish
+
 dotnet publish src/Financas.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o artifacts/publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish falhou (código $LASTEXITCODE)." }
 
