@@ -20,18 +20,21 @@
 
         <DataTemplate x:Key="LinhaCategoria">
             <Grid Margin="0,2,0,2" Opacity="{Binding Opacidade}">
+                <!-- A coluna do nome tem a largura do maior nome da página (SharedSizeGroup no escopo da página),
+                     com folga antes dos botões; assim nomes longos não encostam nos botões e as ações ficam alinhadas. -->
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="NomeCategoria" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Ellipse Grid.Column="0" Width="14" Height="14" Fill="{Binding Cor}" Margin="4,0,12,0" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,24,0">
                     <TextBlock Text="{Binding Nome}" />
                     <TextBlock Text="(inativa)" Margin="8,0,0,0" FontStyle="Italic"
                                Visibility="{Binding Inativa, Converter={StaticResource BoolVis}}" />
                 </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Left">
                     <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon Edit24}" ToolTip="Editar"
                                Command="{Binding DataContext.EditarCommand, RelativeSource={RelativeSource AncestorType=Page}}"
                                CommandParameter="{Binding}" />
@@ -47,19 +50,30 @@
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,16,24,16" MaxWidth="720" HorizontalAlignment="Left">
+        <StackPanel Margin="24,16,24,16" MaxWidth="720" HorizontalAlignment="Left" Grid.IsSharedSizeScope="True">
             <TextBlock Text="Categorias" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,16" />
 
+            <!-- Título numa coluna Auto e botão em outra: nunca se sobrepõem, qualquer que seja a largura do texto. -->
             <Grid Margin="0,0,0,8">
-                <TextBlock Text="Despesas" Style="{StaticResource TituloSecao}" />
-                <ui:Button HorizontalAlignment="Right" Icon="{ui:SymbolIcon Add24}" Content="Nova despesa"
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MinWidth="24" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Despesas" Style="{StaticResource TituloSecao}" />
+                <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon Add24}" Content="Nova despesa"
                            Command="{Binding NovaCommand}" CommandParameter="Despesa" />
             </Grid>
             <ItemsControl ItemsSource="{Binding Despesas}" ItemTemplate="{StaticResource LinhaCategoria}" Margin="0,0,0,24" />
 
             <Grid Margin="0,0,0,8">
-                <TextBlock Text="Recebimentos" Style="{StaticResource TituloSecao}" />
-                <ui:Button HorizontalAlignment="Right" Icon="{ui:SymbolIcon Add24}" Content="Novo recebimento"
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" MinWidth="24" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Recebimentos" Style="{StaticResource TituloSecao}" />
+                <ui:Button Grid.Column="2" Icon="{ui:SymbolIcon Add24}" Content="Novo recebimento"
                            Command="{Binding NovaCommand}" CommandParameter="Recebimento" />
             </Grid>
             <ItemsControl ItemsSource="{Binding Recebimentos}" ItemTemplate="{StaticResource LinhaCategoria}" />
