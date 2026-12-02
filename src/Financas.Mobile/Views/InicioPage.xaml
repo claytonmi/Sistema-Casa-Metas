@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:views="clr-namespace:Financas.Mobile.Views"
+             x:Class="Financas.Mobile.Views.InicioPage"
+             Title="Início">
+    <!-- Resumo do mês, alertas e gráficos: Tarefa 13. -->
+    <Grid RowDefinitions="Auto,*">
+        <views:BarraStatusView />
+        <Label Grid.Row="1" Text="Resumo do mês em breve." HorizontalOptions="Center" VerticalOptions="Center" />
+    </Grid>
+</ContentPage>

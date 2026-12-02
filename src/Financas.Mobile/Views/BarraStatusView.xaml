@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Financas.Mobile.ViewModels"
+             x:Class="Financas.Mobile.Views.BarraStatusView"
+             x:DataType="vm:SincronizacaoViewModel">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="8,4"
+          BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray900}}">
+        <Button Text="⟳" FontSize="20" Padding="8,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
+                Command="{Binding SincronizarCommand}"
+                SemanticProperties.Description="Sincronizar agora" />
+        <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+            <Label Text="{Binding Texto}" FontSize="13" LineBreakMode="WordWrap" />
+            <Label Text="{Binding Detalhe}" IsVisible="{Binding TemDetalhe}" FontSize="12" LineBreakMode="WordWrap"
+                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+        </VerticalStackLayout>
+        <Button Grid.Column="2" Text="{Binding TextoAcao}" IsVisible="{Binding TemAcao}" FontSize="12" Padding="10,0"
+                VerticalOptions="Center" Command="{Binding AcaoCommand}" />
+    </Grid>
+</ContentView>

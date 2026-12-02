@@ -1,0 +1,205 @@
+using Financas.Application.Abstracoes;
+using Financas.Application.Usuarios;
+using Financas.Sync.Contratos;
+using Financas.Sync.Rede;
+
+namespace Financas.Application.Sincronizacao.Celular;
+
+/// <summary>Resultado de uma sincronização e o endereço do PC usado (para o link "Baixar" da nova versão).</summary>
+public sealed record ResultadoCelular(ResultadoSync Sync, Uri? Pc);
+
+public enum SituacaoConvite { Invalido, Valido, OutraFamilia }
+
+/// <summary><paramref name="FamiliaAtual"/>: nome da família cujos dados o celular tem hoje (quando é outra).</summary>
+public sealed record AnaliseConvite(SituacaoConvite Situacao, Convite? Convite, string? FamiliaAtual, int Pendentes)
+{
+    /// <summary>Pergunta feita antes de apagar os dados do celular para vinculá-lo a outra família.</summary>
+    public string TextoConfirmacao
+    {
+        get
+        {
+            var pendentes = Pendentes switch
+            {
+                0 => "",
+                1 => ", inclusive 1 alteração que não chegou ao computador",
+                _ => $", inclusive {Pendentes} alterações que não chegaram ao computador"
+            };
+            return $"Este celular tem os dados da família \"{FamiliaAtual}\". Vincular à família \"{Convite?.NomeFamilia}\" " +
+                   $"apaga deste celular todos os lançamentos e regras{pendentes}. Isso não pode ser desfeito.";
+        }
+    }
+}
+
+/// <summary>
+/// Orquestra o lado celular fora da UI: descoberta (2 s) → último endereço conhecido → transporte HTTP →
+/// <see cref="ServicoSincronizacaoCelular"/>; e o vínculo por QR. Nunca roda duas sincronizações ao mesmo tempo:
+/// chamadas que chegam durante uma sincronização (abrir, voltar ao app, botão ⟳) recebem o resultado da que já está
+/// em andamento. O vínculo espera a sincronização em andamento terminar.
+/// </summary>
+public sealed class SincronizadorCelular(
+    ServicoSincronizacaoCelular servico, IRedeCelular rede, ICofreChaves cofre, IUnitOfWorkFactory fabrica,
+    IDispositivoLocal dispositivo, UsuarioVinculado usuario)
+{
+    public static readonly TimeSpan EsperaDescoberta = TimeSpan.FromSeconds(2);
+
+    public const string MensagemQrInvalido =
+        "Este QR não é de vínculo do Casa & Metas. No computador, abra \"Adicionar celular\" e leia o QR que aparece lá.";
+
+    private readonly SemaphoreSlim _exclusivo = new(1, 1);
+    private readonly object _trava = new();
+    private Task<ResultadoCelular>? _emAndamento;
+
+    /// <summary>Verdadeiro do início ao fim de cada sincronização (a UI mostra "Sincronizando…"). Pode vir de qualquer thread.</summary>
+    public event EventHandler<bool>? SincronizandoMudou;
+
+    public bool Sincronizando { get; private set; }
+
+    /// <summary>Ao abrir o app: carimba as alterações locais com este dispositivo e lança como o usuário vinculado.</summary>
+    public async Task<EstadoSincronizacao> CarregarAsync()
+    {
+        var estado = await servico.ObterEstadoAsync();
+        dispositivo.Definir(estado.DispositivoId);
+        usuario.Definir(estado.UsuarioId);
+        return estado;
+    }
+
+    /// <summary>Lê o texto do QR e diz se é um convite válido e se ele levaria o celular para outra família.</summary>
+    public async Task<AnaliseConvite> AnalisarAsync(string? textoQr)
+    {
+        if (string.IsNullOrWhiteSpace(textoQr) || !ConviteQr.TentarLer(textoQr.Trim(), out var convite))
+            return new AnaliseConvite(SituacaoConvite.Invalido, null, null, 0);
+        var estado = await servico.ObterEstadoAsync();
+        if (estado.FamiliaId is { } atual && atual != convite.FamiliaId)
+            return new AnaliseConvite(SituacaoConvite.OutraFamilia, convite, estado.NomeFamilia, await servico.PendentesAsync());
+        return new AnaliseConvite(SituacaoConvite.Valido, convite, null, 0);
+    }
+
+    /// <summary>
+    /// Troca o código do QR pela chave, grava vínculo e chave, passa a carimbar com o novo dispositivo e a lançar
+    /// como o usuário do convite, e faz a primeira sincronização. Erros de rede/PC sobem como
+    /// <see cref="ErroSyncException"/> ou <see cref="PcNaoEncontradoException"/>; outra família sem
+    /// <paramref name="descartarDadosLocais"/> sobe como <see cref="RegraNegocioException"/>.
+    /// </summary>
+    public async Task<ResultadoCelular> VincularAsync(Convite convite, string nomeAparelho, bool descartarDadosLocais, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(convite);
+        await _exclusivo.WaitAsync(ct);
+        try
+        {
+            var estado = await servico.ObterEstadoAsync();
+            if (estado.FamiliaId is { } atual && atual != convite.FamiliaId && !descartarDadosLocais)
+                throw new RegraNegocioException(ServicoSincronizacaoCelular.MensagemOutraFamilia); // antes de gastar o código
+
+            var resposta = await rede.VincularAsync(convite, nomeAparelho, ct);
+            await servico.RegistrarVinculoAsync(resposta, convite.FamiliaId, resposta.NomeFamilia, convite.UsuarioId,
+                convite.BaseUrl.ToString(), descartarDadosLocais);
+            await cofre.GravarAsync(resposta.ChaveDispositivo);
+
+            await using (var uow = await fabrica.CriarAsync())
+            {
+                await uow.Configuracoes.DefinirAsync(UsuarioAtualService.Chave, convite.UsuarioId.ToString());
+                await uow.SalvarAsync();
+            }
+            dispositivo.Definir(resposta.DispositivoId);
+            usuario.Definir(convite.UsuarioId);
+        }
+        finally
+        {
+            _exclusivo.Release();
+        }
+        return await SincronizarAsync();
+    }
+
+    /// <summary>Sincroniza agora, ou devolve a sincronização que já está em andamento. Não lança: falhas vêm no resultado.</summary>
+    public Task<ResultadoCelular> SincronizarAsync()
+    {
+        TaskCompletionSource<ResultadoCelular> tcs;
+        lock (_trava)
+        {
+            if (_emAndamento is { } t) return t;
+            tcs = new TaskCompletionSource<ResultadoCelular>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _emAndamento = tcs.Task;
+        }
+        _ = RodarAsync(tcs);
+        return tcs.Task;
+    }
+
+    private async Task RodarAsync(TaskCompletionSource<ResultadoCelular> tcs)
+    {
+        ResultadoCelular r;
+        try
+        {
+            r = await ExecutarAsync();
+        }
+        catch (Exception ex)
+        {
+            r = new ResultadoCelular(new ResultadoSync(false, null, false, null, null, $"Erro ao sincronizar: {ex.Message}"), null);
+        }
+        lock (_trava) _emAndamento = null; // antes de completar: quem chamar depois começa uma nova
+        tcs.SetResult(r);
+    }
+
+    private async Task<ResultadoCelular> ExecutarAsync()
+    {
+        await _exclusivo.WaitAsync();
+        Mudar(true);
+        try
+        {
+            var ct = CancellationToken.None;
+            var estado = await servico.ObterEstadoAsync();
+            if (!estado.Vinculado) return Falha(estado, ServicoSincronizacaoCelular.MensagemSemVinculo);
+            if (estado.Revogado) return Falha(estado, ServicoSincronizacaoCelular.MensagemDesvinculado);
+            if (await cofre.LerAsync() is not { Length: > 0 } chave) return Falha(estado, TransporteHttp.MensagemNaoReconhecido);
+
+            Uri? achado;
+            try { achado = await rede.ProcurarPcAsync(estado.FamiliaId!.Value, EsperaDescoberta, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { achado = null; } // sem rede: tenta o salvo
+
+            var candidatos = new[] { achado, LerEndereco(estado.Endereco) }.OfType<Uri>().Distinct().ToList();
+            if (candidatos.Count == 0) return Falha(estado, ServicoSincronizacaoCelular.MensagemPcNaoEncontrado);
+
+            ResultadoSync r = null!;
+            Uri usado = null!;
+            foreach (var pc in candidatos)
+            {
+                usado = pc;
+                r = await servico.SincronizarAsync(rede.CriarTransporte(pc, estado.DispositivoId!.Value, chave), ct);
+                if (r.Sucesso || r.Erro != ServicoSincronizacaoCelular.MensagemPcNaoEncontrado) break;
+            }
+
+            // Endereço só é guardado depois de o PC provar que tem a chave (sincronização aceita).
+            if (r.Sucesso && usado.ToString() != estado.Endereco)
+            {
+                await using var uow = await fabrica.CriarAsync();
+                await uow.Configuracoes.DefinirAsync(EstadoSincronizacao.ChaveEndereco, usado.ToString());
+                await uow.SalvarAsync();
+            }
+            return new ResultadoCelular(r, usado);
+        }
+        finally
+        {
+            Mudar(false);
+            _exclusivo.Release();
+        }
+    }
+
+    /// <summary>Aceita a URL base gravada no vínculo (http://ip:porta/) ou só o host (porta padrão).</summary>
+    public static Uri? LerEndereco(string? endereco)
+    {
+        if (string.IsNullOrWhiteSpace(endereco)) return null;
+        if (Uri.TryCreate(endereco, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp)
+            return new Uri(uri.GetLeftPart(UriPartial.Authority) + "/");
+        return Uri.CheckHostName(endereco) != UriHostNameType.Unknown
+            ? new UriBuilder(Uri.UriSchemeHttp, endereco, Protocolo.PortaTcp).Uri
+            : null;
+    }
+
+    private void Mudar(bool sincronizando)
+    {
+        Sincronizando = sincronizando;
+        SincronizandoMudou?.Invoke(this, sincronizando);
+    }
+
+    private ResultadoCelular Falha(EstadoSincronizacao estado, string erro) =>
+        new(new ResultadoSync(false, estado.Ultima, false, null, null, erro), null);
+}

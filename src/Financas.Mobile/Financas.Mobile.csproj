@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Financas.Mobile</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <MauiXamlInflator>SourceGen</MauiXamlInflator>
+    <SatelliteResourceLanguages>pt-BR;en</SatelliteResourceLanguages>
+
+    <ApplicationTitle>Casa &amp; Metas</ApplicationTitle>
+    <ApplicationId>br.casametas.app</ApplicationId>
+    <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <!-- O aapt2 do Android falha (APT2265) quando o caminho tem caracteres não ASCII, como em "Finanças": nesse caso
+       os arquivos intermediários vão para uma pasta ASCII na pasta temporária do usuário. -->
+  <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectDirectory)', '[^\x00-\x7F]'))">
+    <IntermediateOutputPath>$([System.IO.Path]::GetTempPath())CasaMetas.Mobile\obj\$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+    <MauiFont Include="Resources\Fonts\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
+  </ItemGroup>
+
+  <!-- EF Core e SQLite usam reflexão: no Release não deixar o trimmer cortar nada deles (não há aparelho para testar). -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore" />
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore.Relational" />
+    <TrimmerRootAssembly Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <TrimmerRootAssembly Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Financas.Application\Financas.Application.csproj" />
+    <ProjectReference Include="..\Financas.Infrastructure\Financas.Infrastructure.csproj" />
+    <ProjectReference Include="..\Financas.Domain\Financas.Domain.csproj" />
+    <ProjectReference Include="..\Financas.Sync\Financas.Sync.csproj" />
+  </ItemGroup>
+
+</Project>

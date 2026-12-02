@@ -1,0 +1,74 @@
+using System.Globalization;
+using Financas.Application;
+using Financas.Application.Sincronizacao.Celular;
+using Financas.Application.Usuarios;
+using Financas.Domain;
+using Financas.Infrastructure;
+using Financas.Infrastructure.Sincronizacao;
+using Financas.Mobile.Infra;
+using Financas.Mobile.ViewModels;
+using Financas.Mobile.Views;
+using ZXing.Net.Maui.Controls;
+
+namespace Financas.Mobile;
+
+public static class MauiProgram
+{
+    public const string ArquivoBanco = "financas.db";
+
+    public static MauiApp CreateMauiApp()
+    {
+        var cultura = new CultureInfo("pt-BR");
+        CultureInfo.DefaultThreadCurrentCulture = cultura;
+        CultureInfo.DefaultThreadCurrentUICulture = cultura;
+        CultureInfo.CurrentCulture = cultura;
+        CultureInfo.CurrentUICulture = cultura;
+
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<App>()
+            .UseBarcodeReader()
+            .ConfigureFonts(fonts =>
+            {
+                fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+                fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+            });
+
+        var caminho = Path.Combine(FileSystem.AppDataDirectory, ArquivoBanco);
+        var s = builder.Services;
+
+        s.AddSingleton<IRelogio, RelogioCelular>();
+        s.AddInfraestrutura(caminho, PapelBanco.Celular);
+        s.AddAplicacao();
+        s.AddSingleton(sp => new DbInicializador(caminho, PapelBanco.Celular, sp.GetRequiredService<IRelogio>()));
+
+        // No celular quem lança é sempre o usuário vinculado (substitui o seletor do Windows).
+        s.AddSingleton<UsuarioVinculado>();
+        s.AddSingleton<IUsuarioAtual>(sp => sp.GetRequiredService<UsuarioVinculado>());
+
+        s.AddSingleton<ICofreChaves, CofreChaves>();
+        s.AddSingleton<IRedeCelular, RedeCelular>();
+        s.AddSingleton<IDispositivoLocal>(sp => new ContextoSincronizacaoCelular(sp.GetRequiredService<ContextoSincronizacao>()));
+        s.AddSingleton<SincronizadorCelular>();
+
+        s.AddSingleton<Navegacao>();
+        s.AddSingleton<INavegacao>(sp => sp.GetRequiredService<Navegacao>());
+        s.AddSingleton<IDialogos, Dialogos>();
+        s.AddSingleton(new VersaoApp(int.TryParse(AppInfo.Current.BuildString, out var codigo) ? codigo : 0));
+        s.AddSingleton<Func<string>>(() => NomeAparelho());
+
+        s.AddSingleton<SincronizacaoViewModel>();
+        s.AddTransient<VincularViewModel>();
+        s.AddTransient<VincularPage>();
+        s.AddTransient<AppShell>();
+
+        return builder.Build();
+    }
+
+    /// <summary>Nome mostrado no computador, em "Celulares vinculados".</summary>
+    private static string NomeAparelho()
+    {
+        var nome = $"{DeviceInfo.Current.Manufacturer} {DeviceInfo.Current.Model}".Trim();
+        return string.IsNullOrWhiteSpace(nome) ? "Celular" : nome;
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Shell x:Class="Financas.Mobile.AppShell"
+       xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:views="clr-namespace:Financas.Mobile.Views"
+       Title="Casa &amp; Metas">
+    <!-- O botão ⟳ fica na barra de status de cada aba (topo); as abas são Início e Lançamentos. -->
+    <TabBar>
+        <ShellContent Title="Início" Route="inicio" ContentTemplate="{DataTemplate views:InicioPage}" />
+        <ShellContent Title="Lançamentos" Route="lancamentos" ContentTemplate="{DataTemplate views:LancamentosPage}" />
+    </TabBar>
+</Shell>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Financas.Mobile.ViewModels"
+             x:Class="Financas.Mobile.Views.VincularPage"
+             x:DataType="vm:VincularViewModel"
+             Title="Vincular">
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Spacing="16" VerticalOptions="Center">
+            <Label Text="Casa &amp; Metas" FontSize="28" FontAttributes="Bold" HorizontalOptions="Center" />
+            <Label Text="Vincule este celular ao sistema do computador para ver e lançar as contas da casa."
+                   HorizontalTextAlignment="Center" />
+            <Label Text="No computador, abra Configurações → Família → Adicionar celular e escolha o seu nome. Depois toque no botão abaixo e aponte a câmera para o QR."
+                   HorizontalTextAlignment="Center" FontSize="13"
+                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
+            <Button Text="Ler QR do computador" Command="{Binding LerQrCommand}" />
+            <ActivityIndicator IsRunning="{Binding Ocupado}" IsVisible="{Binding Ocupado}" />
+            <Label Text="{Binding Mensagem}" IsVisible="{Binding TemMensagem}" HorizontalTextAlignment="Center" />
+            <Button Text="Voltar" IsVisible="{Binding PodeVoltar}" Command="{Binding VoltarCommand}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
