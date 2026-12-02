@@ -15,17 +15,10 @@ namespace Financas.App.Tests;
 /// WPF-UI muda o padrão de Page para True). Com o ScrollViewer da própria página dentro dele, o da página recebe altura
 /// infinita, nunca rola, mas marca a roda como tratada — e o de fora (cuja barra o usuário arrasta) nunca a recebe.
 /// </summary>
+[Collection(ColecaoWpf.Nome)]
 public class RolagemNavigationViewTests
 {
-    private static void EmSta(Action acao)
-    {
-        Exception? erro = null;
-        var t = new Thread(() => { try { acao(); } catch (Exception e) { erro = e; } });
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        t.Join();
-        if (erro is not null) throw erro;
-    }
+    private static void EmSta(Action acao) => TelaWpf.EmSta(acao);
 
     /// <summary>Mesma estrutura das páginas Início/Categorias/Configurações: Page → ScrollViewer → StackPanel alto,
     /// com um "gráfico" que engole a roda (como o LiveCharts) e usa RolagemRepassada.</summary>

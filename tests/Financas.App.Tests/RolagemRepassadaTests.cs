@@ -5,17 +5,10 @@ using Financas.App.Infra;
 
 namespace Financas.App.Tests;
 
+[Collection(ColecaoWpf.Nome)]
 public class RolagemRepassadaTests
 {
-    private static void EmSta(Action acao)
-    {
-        Exception? erro = null;
-        var t = new Thread(() => { try { acao(); } catch (Exception e) { erro = e; } });
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        t.Join();
-        if (erro is not null) throw erro;
-    }
+    private static void EmSta(Action acao) => TelaWpf.EmSta(acao);
 
     private static MouseWheelEventArgs Giro() =>
         new(Mouse.PrimaryDevice, Environment.TickCount, 120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };

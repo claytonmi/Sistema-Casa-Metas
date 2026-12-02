@@ -39,8 +39,10 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- Menu do botão direito na linha. ContextMenu fica fora da árvore visual: o view model chega pela Tag da linha. -->
-        <ContextMenu x:Key="MenuLinha" x:Shared="False">
+        <!-- Menu do botão direito na linha: uma única instância, usada pelo RowStyle em todas as linhas. Ele fica fora
+             da árvore visual, então item e comandos vêm da linha onde foi aberto (PlacementTarget): o item pelo
+             DataContext e o view model pela Tag. -->
+        <ContextMenu x:Key="MenuLinha">
             <MenuItem Header="{Binding PlacementTarget.DataContext.RotuloMarcarPago, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       Command="{Binding PlacementTarget.Tag.DarBaixaCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
@@ -137,6 +139,8 @@
                 <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                     <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
                     <Setter Property="ContextMenu" Value="{StaticResource MenuLinha}" />
+                    <!-- O botão direito seleciona a linha: o destaque mostra a linha a que o menu se refere. -->
+                    <EventSetter Event="PreviewMouseRightButtonDown" Handler="Linha_BotaoDireito" />
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>

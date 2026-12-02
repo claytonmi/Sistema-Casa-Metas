@@ -22,6 +22,7 @@ namespace Financas.App.Tests;
 /// Tela Lançamentos com o view model real sobre um banco SQLite temporário: coluna "Valor total", ordenação pelo
 /// cabeçalho (inclusive depois das recargas), menu de contexto e layout da grade.
 /// </summary>
+[Collection(ColecaoWpf.Nome)]
 public class LancamentosTelaTests
 {
     private static readonly DateOnly Hoje = new(2026, 12, 1);
@@ -202,37 +203,8 @@ public class LancamentosTelaTests
 
     // ---- Tela (STA) ----
 
-    /// <summary>
-    /// A página resolve estilos do WPF-UI com StaticResource ao ser criada, antes de ter uma janela: como no app real,
-    /// eles precisam estar nos recursos da Application. Só pode haver uma Application por processo, então todas as
-    /// telas deste arquivo rodam numa única thread STA que vive até o fim dos testes.
-    /// </summary>
-    private static readonly Lazy<Dispatcher> ThreadDaTela = new(() =>
-    {
-        Dispatcher? dispatcher = null;
-        using var pronto = new ManualResetEventSlim();
-        var t = new Thread(() =>
-        {
-            var app = System.Windows.Application.Current ?? new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ThemesDictionary());
-            app.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ControlsDictionary());
-            dispatcher = Dispatcher.CurrentDispatcher;
-            pronto.Set();
-            Dispatcher.Run();
-        }) { IsBackground = true };
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        pronto.Wait();
-        return dispatcher!;
-    });
-
-    private static void EmSta(Func<Task> acao)
-    {
-        var tarefa = ThreadDaTela.Value.InvokeAsync(acao).Task.Unwrap();
-        if (Task.WhenAny(tarefa, Task.Delay(TimeSpan.FromSeconds(60))).GetAwaiter().GetResult() != tarefa)
-            throw new TimeoutException("a tela não respondeu");
-        tarefa.GetAwaiter().GetResult();
-    }
+    /// <summary>A página precisa dos estilos do WPF-UI na Application (ver <see cref="TelaWpf"/>).</summary>
+    private static void EmSta(Func<Task> acao) => TelaWpf.EmSta(acao, recursosWpfUi: true);
 
     private static async Task EsperarAsync(Func<bool> condicao)
     {
@@ -285,20 +257,52 @@ public class LancamentosTelaTests
             var cabecalho = Descendentes(grade).OfType<System.Windows.Controls.Primitives.DataGridColumnHeader>()
                 .Single(h => h.Column == colValor);
             var textoCabecalho = Descendentes(cabecalho).OfType<TextBlock>().First(t => t.Text == "Valor");
-            var linha = Descendentes(grade).OfType<DataGridRow>().Single(r => ((LancamentoItem)r.Item).Descricao == "Notebook");
-            var textoValor = Descendentes(linha).OfType<TextBlock>().Single(t => t.Text == "R$ 27,63");
+            // Depois de cada recarga as linhas são recriadas: espera a do Notebook estar desenhada.
+            DataGridRow? Linha(string descricao) => Descendentes(grade).OfType<DataGridRow>()
+                .SingleOrDefault(r => r.Item is LancamentoItem i && i.Descricao == descricao && r.IsLoaded);
+            TextBlock? Texto(DataGridRow? r, string texto) => r is null ? null
+                : Descendentes(r).OfType<TextBlock>().SingleOrDefault(t => t.Text == texto && t.ActualWidth > 0);
+            await EsperarAsync(() => Texto(Linha("Notebook"), "R$ 27,63") is not null);
+            var linha = Linha("Notebook")!;
+            var textoValor = Texto(linha, "R$ 27,63")!;
             // TextAlignment=Right: o texto da célula termina na borda direita do TextBlock (antes da margem).
-            var direitaCelula = Limites(textoValor, grade).Right;
-            var direitaCabecalho = Limites(textoCabecalho, grade).Right;
-            var direitaColuna = Limites(cabecalho, grade).Right;
-            var medidas = $"cabeçalho {direitaCabecalho}, célula {direitaCelula}, coluna {direitaColuna}";
-            Assert.True(Math.Abs(direitaCabecalho - direitaCelula) <= 6, "cabeçalho e valor desalinhados: " + medidas);
-            Assert.True(direitaColuna - direitaCelula is >= 12 and <= 30, "valor sem folga para a próxima coluna: " + medidas);
+            void ConferirAlinhamento(string quando)
+            {
+                var direitaCelula = Limites(textoValor, grade).Right;
+                var direitaCabecalho = Limites(textoCabecalho, grade).Right;
+                var direitaColuna = Limites(cabecalho, grade).Right;
+                var medidas = $"{quando}: cabeçalho {direitaCabecalho}, célula {direitaCelula}, coluna {direitaColuna}";
+                Assert.True(Math.Abs(direitaCabecalho - direitaCelula) <= 6, "cabeçalho e valor desalinhados " + medidas);
+                Assert.True(direitaColuna - direitaCelula is >= 12 and <= 30, "valor sem folga para a próxima coluna " + medidas);
+            }
+            ConferirAlinhamento("sem ordenação");
+            // Com a seta de ordenação no cabeçalho, o texto continua alinhado com os valores.
+            vm.OrdenarPor(ColunaLancamento.Valor);
+            await EsperarAsync(() => colValor.SortDirection == ListSortDirection.Ascending);
+            await EsperarAsync(() => Texto(Linha("Notebook"), "R$ 27,63") is not null);
+            linha = Linha("Notebook")!;
+            textoValor = Texto(linha, "R$ 27,63")!;
+            ConferirAlinhamento("crescente");
+            vm.OrdenarPor(ColunaLancamento.Valor);
+            await EsperarAsync(() => colValor.SortDirection == ListSortDirection.Descending);
+            await EsperarAsync(() => Texto(Linha("Notebook"), "R$ 27,63") is not null);
+            linha = Linha("Notebook")!;
+            textoValor = Texto(linha, "R$ 27,63")!;
+            ConferirAlinhamento("decrescente");
 
             Assert.Contains(Descendentes(linha).OfType<TextBlock>(), t => t.Text == "R$ 138,15");
 
             // Menu de contexto da linha paga: "Desfazer pagamento" visível, "Marcar como pago" escondido.
-            var linhaPaga = Descendentes(grade).OfType<DataGridRow>().Single(r => ((LancamentoItem)r.Item).Descricao == "Luz");
+            await EsperarAsync(() => Linha("Luz") is not null);
+            var linhaPaga = Linha("Luz")!;
+            // O botão direito seleciona a linha do menu.
+            grade.SelectedItem = linha.Item;
+            var cliqueDireito = new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Right)
+                { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseDownEvent }; // o WPF o traduz em PreviewMouseRightButtonDown em cada elemento
+            Descendentes(linhaPaga).OfType<TextBlock>().First().RaiseEvent(cliqueDireito);
+            Assert.Same(linhaPaga.Item, grade.SelectedItem);
+
             var menu = linhaPaga.ContextMenu;
             Assert.NotNull(menu);
             menu.PlacementTarget = linhaPaga;
@@ -349,6 +353,28 @@ public class LancamentosTelaTests
         finally { janela.Close(); }
     });
 
+    [Fact]
+    public void Valor_total_so_aparece_quando_ha_parcela_visivel() => EmSta(async () =>
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        await amb.CriarAsync("Mercado", 50m);
+        await amb.CriarAsync("Notebook", 100m, TipoRepeticao.Parcelado, parcelas: 2);
+        var vm = amb.CriarVm();
+        var (janela, _, grade) = Hospedar(vm, 1300);
+        try
+        {
+            var coluna = grade.Columns.Single(c => (string)c.Header == "Valor total");
+            await EsperarAsync(() => vm.Itens.Count == 2);
+            Assert.Equal(Visibility.Visible, coluna.Visibility);
+            vm.Busca = "Mercado";
+            Assert.False(vm.TemParcelado);
+            Assert.Equal(Visibility.Collapsed, coluna.Visibility);
+            vm.Busca = "";
+            Assert.Equal(Visibility.Visible, coluna.Visibility);
+        }
+        finally { janela.Close(); }
+    });
+
     [Theory]
     [InlineData(1300, true, true)]
     [InlineData(920, true, false)]
@@ -357,11 +383,13 @@ public class LancamentosTelaTests
     {
         await using var amb = await Ambiente.CriarAsync();
         await amb.CriarAsync("Uma descrição bem comprida para ocupar espaço na coluna", 10m);
+        await amb.CriarAsync("Notebook", 100m, TipoRepeticao.Parcelado, parcelas: 2);
         var vm = amb.CriarVm();
         var (janela, _, grade) = Hospedar(vm, largura);
         try
         {
-            await EsperarAsync(() => Descendentes(grade).OfType<DataGridRow>().Any());
+            await EsperarAsync(() => Descendentes(grade).OfType<DataGridRow>().Count() == 2);
+            Assert.Equal(Visibility.Visible, grade.Columns.Single(c => (string)c.Header == "Valor total").Visibility);
             var acoes = grade.Columns.Single(c => (string)c.Header == "Ações");
             var cabecalho = Descendentes(grade).OfType<System.Windows.Controls.Primitives.DataGridColumnHeader>()
                 .Single(h => h.Column == acoes);

@@ -64,6 +64,16 @@ public class TotaisParceladosTests : IAsyncLifetime
         Assert.Equal(1000m, totais[parcelas[0].RecorrenciaId!.Value]);
     }
 
+    /// <summary>Limitação aceita (ver TotalDaCompra): a sobra do arredondamento era da 1ª parcela, que não existe.</summary>
+    [Fact]
+    public async Task CompraLancadaAPartirDaParcela2_DivisaoQuebrada_PerdeASobraDoArredondamento()
+    {
+        var parcelas = await ParceladoAsync(100m, 3, atual: 2);
+        Assert.Equal(new[] { 33.33m, 33.33m }, parcelas.Select(p => p.Valor));
+        var totais = await _svc.TotaisParceladosAsync(parcelas);
+        Assert.Equal(99.99m, totais[parcelas[0].RecorrenciaId!.Value]);
+    }
+
     [Fact]
     public async Task ParcelaExcluidaPeloUsuario_NaoEntra()
     {

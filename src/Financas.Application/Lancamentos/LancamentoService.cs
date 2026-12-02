@@ -209,6 +209,9 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio, IUs
     /// Soma das parcelas de uma compra: cada parcela existente vale o valor efetivo (o pago, se paga; senão o previsto);
     /// uma parcela excluída pelo usuário não entra; uma parcela que nunca foi gerada (compra lançada a partir da parcela N)
     /// vale o valor-base da regra <paramref name="raiz"/>.
+    /// Limitação aceita: o valor total digitado não é gravado, e a sobra do arredondamento ia para a 1ª parcela. Numa
+    /// compra lançada a partir da parcela N &gt; 1 essa sobra se perde (ex.: R$ 100,00 em 3 a partir da 2ª → 99,99).
+    /// A diferença é de no máximo N−1 centavos e não justifica mudar o banco nem a sincronização.
     /// </summary>
     public static decimal TotalDaCompra(Recorrencia raiz, IEnumerable<Lancamento> parcelasDaCadeia)
     {

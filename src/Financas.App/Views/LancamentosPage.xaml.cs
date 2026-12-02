@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Financas.App.ViewModels;
 
 namespace Financas.App.Views;
@@ -20,6 +21,7 @@ public partial class LancamentosPage : Page
             _vm.PropertyChanged -= AoMudarVm;
             _vm.PropertyChanged += AoMudarVm;
             AtualizarSetas();
+            AjustarColunas();
             await viewModel.CarregarAsync();
         };
         Unloaded += (_, _) => _vm.PropertyChanged -= AoMudarVm;
@@ -40,6 +42,13 @@ public partial class LancamentosPage : Page
     {
         if (e.PropertyName is nameof(LancamentosViewModel.Ordenacao) or nameof(LancamentosViewModel.OrdemDecrescente))
             AtualizarSetas();
+        else if (e.PropertyName == nameof(LancamentosViewModel.TemParcelado))
+            AjustarColunas();
+    }
+
+    private void Linha_BotaoDireito(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DataGridRow linha) linha.IsSelected = true;
     }
 
     private void AtualizarSetas()
@@ -53,16 +62,19 @@ public partial class LancamentosPage : Page
     private void Grade_SizeChanged(object sender, SizeChangedEventArgs e) => AjustarColunas();
 
     /// <summary>
-    /// Ações nunca sai da tela: quando a soma das larguras mínimas não cabe, esconde primeiro "Por" e depois
-    /// "Categoria"; a rolagem horizontal só aparece se nem assim couber.
+    /// "Valor total" só aparece quando alguma linha visível é parcelada. Ações nunca sai da tela: quando a soma das
+    /// larguras mínimas não cabe, esconde primeiro "Por" e depois "Categoria"; a rolagem horizontal só aparece se nem
+    /// assim couber.
     /// </summary>
     internal void AjustarColunas()
     {
+        ColunaValorTotal.Visibility = _vm.TemParcelado ? Visibility.Visible : Visibility.Collapsed;
         var disponivel = Grade.ActualWidth - SystemParameters.VerticalScrollBarWidth - 4;
         if (disponivel <= 0) return;
 
         static double Minimo(DataGridColumn c) => c.Width.IsStar || c.Width.IsAuto ? c.MinWidth : c.Width.Value;
-        var necessario = Grade.Columns.Sum(Minimo);
+        var necessario = Grade.Columns.Where(c => c != ColunaPor && c != ColunaCategoria)
+            .Where(c => c.Visibility == Visibility.Visible).Sum(Minimo) + Minimo(ColunaPor) + Minimo(ColunaCategoria);
         foreach (var opcional in new DataGridColumn[] { ColunaPor, ColunaCategoria })
         {
             var cabe = disponivel >= necessario;

@@ -100,6 +100,8 @@ public partial class LancamentosViewModel : ObservableObject
     }
 
     [ObservableProperty] private int _quantidade;
+    /// <summary>Alguma linha visível é parcela de compra parcelada (a coluna "Valor total" só aparece então).</summary>
+    [ObservableProperty] private bool _temParcelado;
     [ObservableProperty] private decimal _totalRecebimentos;
     [ObservableProperty] private decimal _totalDespesas;
     [ObservableProperty] private decimal _saldo;
@@ -184,6 +186,7 @@ public partial class LancamentosViewModel : ObservableObject
         foreach (var i in filtrados) Itens.Add(i);
 
         Quantidade = filtrados.Count;
+        TemParcelado = filtrados.Any(i => i.EhParcelado);
         TotalRecebimentos = filtrados.Where(i => i.Tipo == TipoLancamento.Recebimento).Sum(i => i.Valor);
         TotalDespesas = filtrados.Where(i => i.Tipo == TipoLancamento.Despesa).Sum(i => i.Valor);
         Saldo = TotalRecebimentos - TotalDespesas;
