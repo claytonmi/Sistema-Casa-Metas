@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -18,9 +19,13 @@ namespace Financas.Sync.Servidor;
 /// Servidor HTTP embutido no PC (spec §8.3/§8.4), só com Kestrel e roteamento:
 /// <c>POST /sync</c> (cifrado com a chave do dispositivo), <c>POST /vincular</c> (cifrado com a chave do código, só
 /// com a janela de vínculo aberta) e <c>GET /app</c> (APK, só com a janela aberta ou com token de download válido).
+/// Os dois POST conferem antes de tudo o cabeçalho em claro <c>X-Protocolo</c>: ausente ou inválido → 400; versão
+/// diferente → 426 com <c>{"versaoPc":N}</c> em claro. Exceção inesperada → 500 vazio e <paramref name="aoErro"/>.
 /// </summary>
+/// <param name="aoErro">Chamado (na thread do servidor) com toda exceção inesperada de uma requisição.</param>
 public sealed class ServidorSincronizacao(
-    ServicoSincronizacaoPc sync, VinculoService vinculo, FamiliaService familia, IFonteApk apk, IRelogio relogio)
+    ServicoSincronizacaoPc sync, VinculoService vinculo, FamiliaService familia, IFonteApk apk, IRelogio relogio,
+    Action<Exception>? aoErro = null)
     : IAsyncDisposable
 {
     public static readonly TimeSpan ValidadeToken = TimeSpan.FromMinutes(10);
@@ -48,9 +53,9 @@ public sealed class ServidorSincronizacao(
         builder.Services.AddRoutingCore();
 
         var app = builder.Build();
-        app.MapPost(TransporteHttp.Rota, (RequestDelegate)SincronizarAsync);
-        app.MapPost(ClienteVinculo.Rota, (RequestDelegate)VincularAsync);
-        app.MapGet("/app", (RequestDelegate)EntregarApkAsync);
+        app.MapPost(TransporteHttp.Rota, Protegido(ComVersao(SincronizarAsync)));
+        app.MapPost(ClienteVinculo.Rota, Protegido(ComVersao(VincularAsync)));
+        app.MapGet("/app", Protegido(EntregarApkAsync));
 
         try
         {
@@ -67,14 +72,51 @@ public sealed class ServidorSincronizacao(
 
     public async Task PararAsync()
     {
-        if (_app is not { } app) return;
-        _app = null;
+        if (Interlocked.Exchange(ref _app, null) is not { } app) return;
         Porta = null;
         await app.StopAsync();
         await app.DisposeAsync();
     }
 
     public ValueTask DisposeAsync() => new(PararAsync());
+
+    // ---------------------------------------------------------------- filtros
+
+    /// <summary>Exceção inesperada → 500 sem corpo (se ainda der) e aviso a <c>aoErro</c>. Cancelamento do cliente não conta.</summary>
+    private RequestDelegate Protegido(RequestDelegate rota) => async ctx =>
+    {
+        try
+        {
+            await rota(ctx);
+        }
+        catch (Exception ex) when (!ctx.RequestAborted.IsCancellationRequested)
+        {
+            aoErro?.Invoke(ex);
+            if (ctx.Response.HasStarted) return;
+            ctx.Response.Clear();
+            ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        }
+    };
+
+    /// <summary>Versão do protocolo em claro, conferida antes de qualquer decifragem.</summary>
+    private static RequestDelegate ComVersao(RequestDelegate rota) => async ctx =>
+    {
+        if (!int.TryParse(ctx.Request.Headers[Protocolo.CabecalhoVersao], NumberStyles.None, CultureInfo.InvariantCulture, out var versao))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+        if (versao != Protocolo.Versao)
+        {
+            var corpo = JsonSerializer.SerializeToUtf8Bytes(new { versaoPc = Protocolo.Versao });
+            ctx.Response.StatusCode = StatusCodes.Status426UpgradeRequired;
+            ctx.Response.ContentType = "application/json";
+            ctx.Response.ContentLength = corpo.Length;
+            await ctx.Response.Body.WriteAsync(corpo, ctx.RequestAborted);
+            return;
+        }
+        await rota(ctx);
+    };
 
     // ---------------------------------------------------------------- POST /sync
 

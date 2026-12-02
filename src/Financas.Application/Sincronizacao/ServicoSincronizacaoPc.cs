@@ -27,9 +27,7 @@ public class ServicoSincronizacaoPc(
     public async Task<RespostaSync> ProcessarAsync(PedidoSync p)
     {
         if (p.VersaoProtocolo != Protocolo.Versao)
-            throw new ErroSyncException(new ErroSync("protocolo", p.VersaoProtocolo < Protocolo.Versao
-                ? "Atualize o app no celular."
-                : "Atualize o sistema no Windows."));
+            throw new ErroSyncException(Protocolo.ErroVersao(p.VersaoProtocolo, Protocolo.Versao));
 
         await using var uow = await fabrica.CriarAsync();
         var dispositivo = await uow.Dispositivos.ObterAsync(p.DispositivoId);

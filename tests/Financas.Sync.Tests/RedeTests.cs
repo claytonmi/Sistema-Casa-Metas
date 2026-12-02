@@ -10,6 +10,9 @@ using Financas.Infrastructure;
 using Financas.Sync.Contratos;
 using Financas.Sync.Rede;
 using Financas.Sync.Servidor;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 
 namespace Financas.Sync.Tests;
 
@@ -29,7 +32,7 @@ public sealed class ServidorTeste : IAsyncDisposable
     public required Uri BaseUrl { get; init; }
     public required FamiliaService Familia { get; init; }
 
-    public static async Task<ServidorTeste> CriarAsync(bool comApk = true)
+    public static async Task<ServidorTeste> CriarAsync(bool comApk = true, IFonteApk? apk = null, Action<Exception>? aoErro = null)
     {
         var c = await Cenario.CriarAsync();
         string? caminho = null;
@@ -40,7 +43,7 @@ public sealed class ServidorTeste : IAsyncDisposable
             await File.WriteAllBytesAsync(caminho, BytesApk);
         }
         var familia = new FamiliaService(c.Pc.Fabrica);
-        var servidor = new ServidorSincronizacao(c.ServicoPc, c.Vinculo, familia, new ApkFalso(caminho, 7), c.Pc.Relogio);
+        var servidor = new ServidorSincronizacao(c.ServicoPc, c.Vinculo, familia, apk ?? new ApkFalso(caminho, 7), c.Pc.Relogio, aoErro);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await servidor.IniciarAsync(0, IPAddress.Loopback, cts.Token);
         return new ServidorTeste
@@ -65,11 +68,15 @@ public sealed class ServidorTeste : IAsyncDisposable
     }
 }
 
-public class RedeTests
+public sealed class RedeTests : IDisposable
 {
     private static readonly DateOnly Hoje = new(2026, 12, 1);
 
-    private static CancellationToken Limite() => new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
+    private readonly CancellationTokenSource _limite = new(TimeSpan.FromSeconds(30));
+
+    private CancellationToken Limite() => _limite.Token;
+
+    public void Dispose() => _limite.Dispose();
 
     private static HttpClient Http() => new() { Timeout = TimeSpan.FromSeconds(15) };
 
@@ -82,11 +89,125 @@ public class RedeTests
     private static NovoLancamento Unico(Guid categoria, string descricao, decimal valor) =>
         new(TipoLancamento.Despesa, descricao, valor, categoria, Hoje.AddDays(3), TipoRepeticao.Unico);
 
-    private static async Task<HttpResponseMessage> PostAsync(HttpClient http, Uri url, string cabecalho, string valor, byte[] corpo)
+    /// <summary>POST cru; <paramref name="protocolo"/> null omite o cabeçalho de versão.</summary>
+    private async Task<HttpResponseMessage> PostAsync(
+        HttpClient http, Uri url, string cabecalho, string valor, byte[] corpo, string? protocolo = "1")
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(corpo) };
         req.Headers.Add(cabecalho, valor);
+        if (protocolo is not null) req.Headers.Add(Protocolo.CabecalhoVersao, protocolo);
         return await http.SendAsync(req, Limite());
+    }
+
+    /// <summary>Kestrel em loopback que responde sempre o mesmo status e corpo (simula um PC de outra versão).</summary>
+    private static async Task<WebApplication> PcFalsoAsync(int status, string corpo)
+    {
+        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+        builder.WebHost.UseKestrelCore().ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0));
+        var app = builder.Build();
+        app.Run(async ctx =>
+        {
+            ctx.Response.StatusCode = status;
+            await ctx.Response.WriteAsync(corpo);
+        });
+        await app.StartAsync();
+        return app;
+    }
+
+    private static Uri Endereco(WebApplication app) => new(app.Urls.First());
+
+    // ---------------------------------------------------------------- versão do protocolo
+
+    [Theory]
+    [InlineData("/sync", "0")]
+    [InlineData("/sync", "2")]
+    [InlineData("/vincular", "0")]
+    [InlineData("/vincular", "2")]
+    public async Task ProtocoloDiferente_426AntesDeDecifrar(string rota, string versaoCelular)
+    {
+        await using var s = await ServidorTeste.CriarAsync();
+        s.Cenario.Vinculo.AbrirJanela(s.Cenario.Ana);
+        var cabecalho = rota == "/sync" ? TransporteHttp.CabecalhoDispositivo : ClienteVinculo.CabecalhoFamilia;
+        var valor = rota == "/sync" ? Guid.NewGuid().ToString() : s.Cenario.FamiliaId.ToString();
+
+        using var http = Http();
+        // Corpo que nem decifra: a versão é conferida antes.
+        using var r = await PostAsync(http, new Uri(s.BaseUrl, rota), cabecalho, valor, [1, 2, 3], versaoCelular);
+        Assert.Equal((HttpStatusCode)426, r.StatusCode);
+        using var json = System.Text.Json.JsonDocument.Parse(await r.Content.ReadAsStringAsync());
+        Assert.Equal(Protocolo.Versao, json.RootElement.GetProperty("versaoPc").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("/sync", null)]
+    [InlineData("/sync", "um")]
+    [InlineData("/vincular", null)]
+    [InlineData("/vincular", "1.0")]
+    public async Task ProtocoloAusenteOuInvalido_400(string rota, string? versao)
+    {
+        await using var s = await ServidorTeste.CriarAsync();
+        s.Cenario.Vinculo.AbrirJanela(s.Cenario.Ana);
+        var cabecalho = rota == "/sync" ? TransporteHttp.CabecalhoDispositivo : ClienteVinculo.CabecalhoFamilia;
+        var valor = rota == "/sync" ? Guid.NewGuid().ToString() : s.Cenario.FamiliaId.ToString();
+
+        using var http = Http();
+        using var r = await PostAsync(http, new Uri(s.BaseUrl, rota), cabecalho, valor, [1, 2, 3], versao);
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(2, "Atualize o app no celular.")]
+    [InlineData(0, "Atualize o sistema no Windows.")]
+    public async Task Cliente_Recebe426_MensagemConformeDirecao(int versaoPc, string mensagem)
+    {
+        await using var pc = await PcFalsoAsync(426, $"{{\"versaoPc\":{versaoPc}}}");
+        var id = Guid.NewGuid();
+
+        var ex1 = await Assert.ThrowsAsync<ErroSyncException>(() => new TransporteHttp(Endereco(pc), id, new byte[32])
+            .SincronizarAsync(new PedidoSync(Protocolo.Versao, id, Guid.Empty, 0, DateTime.UtcNow, []), Limite()));
+        Assert.Equal(new ErroSync("protocolo", mensagem), ex1.Erro);
+
+        var convite = new Convite(Endereco(pc), Guid.NewGuid(), "Casa", Guid.NewGuid(), "codigo");
+        var ex2 = await Assert.ThrowsAsync<ErroSyncException>(() => new ClienteVinculo().VincularAsync(convite, "Moto G", Limite()));
+        Assert.Equal(new ErroSync("protocolo", mensagem), ex2.Erro);
+    }
+
+    // ---------------------------------------------------------------- erro inesperado no PC
+
+    private sealed class ApkQuebrado : IFonteApk
+    {
+        public string? Caminho => throw new IOException("disco sumiu");
+        public int? VersionCode => 7;
+    }
+
+    [Fact]
+    public async Task ErroInesperado_500AvisaOHookEClienteNaoDizPcNaoEncontrado()
+    {
+        var erros = new List<Exception>();
+        await using var s = await ServidorTeste.CriarAsync(apk: new ApkQuebrado(), aoErro: e => { lock (erros) erros.Add(e); });
+        var c = s.Cenario;
+        await using var cel = await c.NovoCelularAsync(c.Ana, sincronizar: false);
+
+        var ex = await Assert.ThrowsAsync<ErroSyncException>(async () =>
+            await (await s.TransporteAsync(cel)).SincronizarAsync(
+                new PedidoSync(Protocolo.Versao, (await cel.Sync.ObterEstadoAsync()).DispositivoId!.Value, Guid.Empty, 0, DateTime.UtcNow, []),
+                Limite()));
+        Assert.Equal(new ErroSync("servidor", "Erro no computador. Tente de novo."), ex.Erro);
+        Assert.IsType<IOException>(Assert.Single(erros));
+
+        using var http = Http();
+        using var r = await http.GetAsync(new Uri(s.BaseUrl, "/app"), Limite());
+        Assert.Equal(HttpStatusCode.InternalServerError, r.StatusCode);
+        Assert.Equal(2, erros.Count);
+    }
+
+    [Fact]
+    public async Task Cliente_Recebe500_ErroServidor()
+    {
+        await using var pc = await PcFalsoAsync(500, "");
+        var convite = new Convite(Endereco(pc), Guid.NewGuid(), "Casa", Guid.NewGuid(), "codigo");
+        var ex = await Assert.ThrowsAsync<ErroSyncException>(() => new ClienteVinculo().VincularAsync(convite, "Moto G", Limite()));
+        Assert.Equal("servidor", ex.Erro.Codigo);
     }
 
     // ---------------------------------------------------------------- /sync
@@ -367,5 +488,18 @@ public class RedeTests
 
         parar.Cancel();
         await Task.WhenAll(outraExec, minhaExec);
+    }
+
+    [Fact]
+    public async Task Descoberta_PortaOcupada_LancaNaChamada()
+    {
+        using var parar = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var (execucao, porta) = Responder(Guid.NewGuid(), 47800, parar.Token);
+
+        // A falha vem na própria chamada, não escondida dentro da Task devolvida.
+        Assert.Throws<SocketException>(() => { _ = new RespondedorDescoberta(Guid.NewGuid(), 47800).ExecutarAsync(porta, IPAddress.Loopback, parar.Token); });
+
+        parar.Cancel();
+        await execucao;
     }
 }

@@ -20,5 +20,5 @@ public record PedidoVinculo(Guid FamiliaId, Guid UsuarioId, string NomeAparelho)
 
 public record RespostaVinculo(Guid DispositivoId, byte[] ChaveDispositivo, string NomeFamilia, string NomeUsuario);
 
-/// <summary>Codigo: "protocolo" | "revogado" | "familia" | "invalido".</summary>
+/// <summary>Codigo: "protocolo" | "revogado" | "familia" | "invalido" | "servidor" (erro inesperado no PC).</summary>
 public record ErroSync(string Codigo, string Mensagem);

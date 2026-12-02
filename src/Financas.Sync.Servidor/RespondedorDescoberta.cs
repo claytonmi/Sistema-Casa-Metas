@@ -7,12 +7,16 @@ namespace Financas.Sync.Servidor;
 /// <summary>Responde à pergunta de descoberta UDP (spec §8.3) com a família e a porta TCP do servidor, até ser cancelado.</summary>
 public sealed class RespondedorDescoberta(Guid familiaId, int portaTcp)
 {
-    /// <summary>Escuta em todas as interfaces. Porta ocupada → exceção ao começar.</summary>
+    /// <summary>Escuta em todas as interfaces. Porta ocupada → <see cref="SocketException"/> na própria chamada.</summary>
     public Task ExecutarAsync(int portaUdp, CancellationToken ct) => ExecutarAsync(portaUdp, IPAddress.Any, ct);
 
-    public async Task ExecutarAsync(int portaUdp, IPAddress endereco, CancellationToken ct)
+    /// <summary>A porta é aberta já na chamada (falha síncrona); a Task devolvida é o laço de respostas.</summary>
+    public Task ExecutarAsync(int portaUdp, IPAddress endereco, CancellationToken ct) =>
+        ResponderAsync(new UdpClient(new IPEndPoint(endereco, portaUdp)), ct);
+
+    private async Task ResponderAsync(UdpClient udp, CancellationToken ct)
     {
-        using var udp = new UdpClient(new IPEndPoint(endereco, portaUdp));
+        using var _ = udp;
         var resposta = Descoberta.Resposta(familiaId, portaTcp);
         try
         {
