@@ -3,7 +3,10 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:conv="clr-namespace:Financas.App.Infra.Conversores"
+      ScrollViewer.CanContentScroll="False"
       Title="Lançamentos">
+    <!-- CanContentScroll=False: o NavigationView do WPF-UI não embrulha a página no seu DynamicScrollViewer; a grade
+         (linha *) recebe a altura da janela e rola sozinha, com o rodapé de totais sempre visível (ver InicioPage.xaml). -->
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis" />
         <conv:MoedaConverter x:Key="Moeda" />

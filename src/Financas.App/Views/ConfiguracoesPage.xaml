@@ -2,7 +2,9 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      ScrollViewer.CanContentScroll="False"
       Title="Configurações">
+    <!-- CanContentScroll=False: o ScrollViewer da página é o único (ver InicioPage.xaml). -->
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis" />
         <Style x:Key="BotaoLinha" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">

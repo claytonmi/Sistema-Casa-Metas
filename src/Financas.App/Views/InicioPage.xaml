@@ -5,7 +5,10 @@
       xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
       xmlns:conv="clr-namespace:Financas.App.Infra.Conversores"
       xmlns:infra="clr-namespace:Financas.App.Infra"
+      ScrollViewer.CanContentScroll="False"
       Title="Início">
+    <!-- CanContentScroll=False: o NavigationView do WPF-UI não embrulha a página no seu DynamicScrollViewer;
+         o ScrollViewer abaixo é o único e é ele quem rola (senão ele engolia a roda sem rolar nada). -->
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis" />
         <conv:MoedaConverter x:Key="Moeda" />
