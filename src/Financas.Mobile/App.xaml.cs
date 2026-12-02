@@ -37,7 +37,7 @@ public partial class App : Microsoft.Maui.Controls.Application
         try
         {
             await Task.Run(_banco.InicializarAsync);
-            var estado = await _sincronizador.CarregarAsync();
+            var estado = await Task.Run(_sincronizador.CarregarAsync);
             await _status.AtualizarAsync();
             if (!estado.Vinculado)
             {
@@ -52,7 +52,16 @@ public partial class App : Microsoft.Maui.Controls.Application
         }
         catch (Exception ex)
         {
-            janela.Page = new FalhaPage($"Não foi possível abrir os dados do app.\n\n{ex.Message}");
+            Registro.Erro(ex, "Iniciar");
+            try
+            {
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                    janela.Page = new FalhaPage("Não foi possível abrir os dados do app. Feche e abra de novo; se continuar, reinstale o app."));
+            }
+            catch (Exception ex2)
+            {
+                Registro.Erro(ex2, "Iniciar.Falha");
+            }
         }
     }
 

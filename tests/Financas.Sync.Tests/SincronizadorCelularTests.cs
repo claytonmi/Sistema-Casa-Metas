@@ -21,6 +21,9 @@ public sealed class RedeFalsa(Cenario cenario) : IRedeCelular
     public int Descobertas { get; private set; }
     public int Vinculos { get; private set; }
     public List<Uri> Transportes { get; } = [];
+    /// <summary>Falha inesperada (não de rede) no transporte, para testar que nada vaza como exceção.</summary>
+    public Exception? ErroTransporte { get; set; }
+    public Exception? ErroVinculo { get; set; }
     /// <summary>Endereços que "não respondem".</summary>
     public HashSet<Uri> Mudos { get; } = [];
     public TransporteMemoria Transporte { get; } = new(cenario.ServicoPc);
@@ -36,12 +39,14 @@ public sealed class RedeFalsa(Cenario cenario) : IRedeCelular
     public ITransporteSincronizacao CriarTransporte(Uri pc, Guid dispositivoId, byte[] chave)
     {
         Transportes.Add(pc);
+        if (ErroTransporte is { } erro) return new TransporteComErro(erro);
         return Mudos.Contains(pc) ? new TransporteComErro(new PcNaoEncontradoException("mudo")) : Transporte;
     }
 
     public Task<RespostaVinculo> VincularAsync(Convite convite, string nomeAparelho, CancellationToken ct)
     {
         Vinculos++;
+        if (ErroVinculo is { } erro) throw erro;
         return cenario.Vinculo.ConcluirAsync(convite.Codigo, new PedidoVinculo(convite.FamiliaId, convite.UsuarioId, nomeAparelho));
     }
 }
@@ -50,7 +55,15 @@ public sealed class CofreMemoria : ICofreChaves
 {
     public byte[]? Chave { get; set; }
     public Task<byte[]?> LerAsync() => Task.FromResult(Chave);
-    public Task GravarAsync(byte[] chave) { Chave = chave; return Task.CompletedTask; }
+    public Exception? ErroGravar { get; set; }
+    /// <summary>Executado antes de gravar (o próprio gancho se desliga se quiser rodar uma vez só).</summary>
+    public Func<Task>? AntesDeGravar { get; set; }
+    public async Task GravarAsync(byte[] chave)
+    {
+        if (ErroGravar is { } erro) throw erro;
+        if (AntesDeGravar is { } antes) await antes();
+        Chave = chave;
+    }
 }
 
 public sealed class DispositivoTeste(BancoTeste banco) : IDispositivoLocal
@@ -348,6 +361,122 @@ public class SincronizadorCelularTests
         Assert.Equal(TransporteHttp.MensagemNaoReconhecido, r.Sync.Erro);
         var barra = BarraStatus.Montar(await app.Servico.ObterEstadoAsync(), r, 0, 1, app.Banco.Relogio.AgoraUtc, TimeZoneInfo.Utc);
         Assert.Equal(AcaoBarra.VincularDeNovo, barra.Acao);
+    }
+
+    [Fact]
+    public async Task Falha_inesperada_na_sincronizacao_vira_mensagem_generica_e_vai_para_o_log()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        await VincularAsync(app, c, c.Ana);
+        var log = new List<Exception>();
+        app.Sincronizador.AoErro = log.Add;
+        app.Rede.ErroTransporte = new InvalidOperationException("detalhe interno");
+
+        var r = await app.Sincronizador.SincronizarAsync();
+
+        Assert.False(r.Sync.Sucesso);
+        Assert.Equal(SincronizadorCelular.MensagemErroInesperado, r.Sync.Erro);
+        Assert.NotNull(r.Sync.UltimaSincronizacao); // a barra continua mostrando a última que deu certo
+        Assert.Equal("detalhe interno", Assert.Single(log).Message);
+        Assert.False(app.Sincronizador.Sincronizando);
+
+        app.Rede.ErroTransporte = null; // a próxima volta a funcionar (a trava foi liberada)
+        Assert.True((await app.Sincronizador.SincronizarAsync()).Sync.Sucesso);
+    }
+
+    [Fact]
+    public async Task Sincronizacao_nao_roda_na_thread_de_quem_chama()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        await VincularAsync(app, c, c.Ana);
+        var chamador = Environment.CurrentManagedThreadId;
+        int? threadEstado = null;
+        app.Sincronizador.SincronizandoMudou += (_, ativo) => { if (ativo) threadEstado = Environment.CurrentManagedThreadId; };
+
+        // Antes, a leitura do banco e a descoberta rodavam na thread de quem chamou (a UI) até o primeiro await de
+        // verdade. Agora quem chama fica livre: mesmo bloqueada aqui, outra thread faz todo o trabalho.
+        var t = app.Sincronizador.SincronizarAsync();
+#pragma warning disable xUnit1031 // bloquear é o objetivo: provar que o trabalho não depende desta thread
+        Assert.True(t.Wait(TimeSpan.FromSeconds(30)));
+        Assert.True(t.Result.Sync.Sucesso);
+#pragma warning restore xUnit1031
+        Assert.NotNull(threadEstado);
+        Assert.NotEqual(chamador, threadEstado);
+    }
+
+    [Fact]
+    public async Task Falha_inesperada_no_vinculo_vira_mensagem_e_nao_lanca()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        var log = new List<Exception>();
+        app.Sincronizador.AoErro = log.Add;
+        app.Rede.ErroVinculo = new IOException("socket estranho");
+
+        var r = await app.Sincronizador.TentarVincularAsync(Convite(c, c.Ana), "Moto G", false);
+
+        Assert.False(r.Sucesso);
+        Assert.Equal(SincronizadorCelular.MensagemErroInesperado, r.Erro);
+        Assert.Single(log);
+    }
+
+    [Fact]
+    public async Task Erros_conhecidos_do_vinculo_mostram_a_propria_mensagem()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+
+        app.Rede.ErroVinculo = new PcNaoEncontradoException("x");
+        Assert.Equal(ServicoSincronizacaoCelular.MensagemPcNaoEncontrado, (await app.Sincronizador.TentarVincularAsync(Convite(c, c.Ana), "M", false)).Erro);
+
+        app.Rede.ErroVinculo = null; // código errado: mensagem do próprio PC
+        var errado = Convite(c, c.Ana) with { Codigo = "nao-e-o-codigo" };
+        Assert.Contains("Código de vínculo inválido", (await app.Sincronizador.TentarVincularAsync(errado, "M", false)).Erro);
+
+        var ok = await app.Sincronizador.TentarVincularAsync(Convite(c, c.Ana), "M", false);
+        Assert.True(ok.Sucesso, ok.Erro);
+        Assert.True(ok.Resultado!.Sync.Sucesso);
+    }
+
+    [Fact]
+    public async Task Falha_ao_gravar_a_chave_nao_deixa_o_celular_vinculado_sem_chave()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        app.Cofre.ErroGravar = new InvalidOperationException("keystore");
+
+        var r = await app.Sincronizador.TentarVincularAsync(Convite(c, c.Ana), "Moto G", false);
+
+        Assert.Equal(SincronizadorCelular.MensagemErroInesperado, r.Erro);
+        Assert.False((await app.Servico.ObterEstadoAsync()).Vinculado);
+        Assert.Null(app.Banco.Contexto.DispositivoId);
+    }
+
+    [Fact]
+    public async Task Falha_ao_gravar_o_estado_devolve_a_chave_anterior()
+    {
+        await using var c = await Cenario.CriarAsync();
+        await using var app = await AppCelular.CriarAsync(c);
+        await VincularAsync(app, c, c.Ana);
+        var chaveAntiga = app.Cofre.Chave;
+        var dispositivoAntigo = (await app.Servico.ObterEstadoAsync()).DispositivoId;
+
+        // Entre gravar a chave nova e gravar o estado, o banco passa a dizer "outra família": RegistrarVinculoAsync
+        // recusa (sem descarte) — uma falha real depois de a chave nova já estar no cofre.
+        app.Cofre.AntesDeGravar = async () =>
+        {
+            app.Cofre.AntesDeGravar = null;
+            await using var uow = await app.Banco.Fabrica.CriarAsync();
+            await uow.Configuracoes.DefinirAsync(EstadoSincronizacao.ChaveFamiliaId, Guid.NewGuid().ToString());
+            await uow.SalvarAsync();
+        };
+        var r = await app.Sincronizador.TentarVincularAsync(Convite(c, c.Ana), "M", false);
+
+        Assert.False(r.Sucesso);
+        Assert.Equal(chaveAntiga, app.Cofre.Chave);
+        Assert.Equal(dispositivoAntigo, (await app.Servico.ObterEstadoAsync()).DispositivoId);
     }
 
     [Theory]

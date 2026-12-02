@@ -31,10 +31,15 @@ public partial class SincronizacaoViewModel : ObservableObject
         (_sincronizador, _servico, _relogio, _navegacao, _versao) = (sincronizador, servico, relogio, navegacao, versao);
         _sincronizador.SincronizandoMudou += (_, ativo) =>
         {
-            _ = _navegacao.AtualizarSincronizandoAsync(ativo); // chamado já, na ordem dos avisos
-            _ = _navegacao.NaUiAsync(() => Sincronizando = _sincronizador.Sincronizando); // sempre o estado mais recente
+            // Chega de uma thread de trabalho: tudo o que mexe na tela passa pela Navegacao (thread da UI).
+            Observar(_navegacao.AtualizarSincronizandoAsync(ativo), "Sincronizando"); // chamado já, na ordem dos avisos
+            Observar(_navegacao.NaUiAsync(() => Sincronizando = _sincronizador.Sincronizando), "Sincronizando.UI");
         };
     }
+
+    private static void Observar(Task tarefa, string onde) =>
+        tarefa.ContinueWith(t => Registro.Erro(t.Exception!, onde), CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
 
     /// <summary>Depois de cada sincronização (com ou sem sucesso): as telas recarregam os dados.</summary>
     public event EventHandler? Sincronizou;
@@ -47,50 +52,103 @@ public partial class SincronizacaoViewModel : ObservableObject
     [ObservableProperty] public partial bool SomenteLeitura { get; set; } = true;
     [ObservableProperty] public partial bool Sincronizando { get; set; }
 
+    /// <summary>Nunca lança: chamado pelo ⟳, ao abrir e ao voltar para o app.</summary>
     [RelayCommand]
     public async Task SincronizarAsync()
     {
-        var r = await _sincronizador.SincronizarAsync();
+        ResultadoCelular r;
+        try
+        {
+            r = await _sincronizador.SincronizarAsync(); // não lança; o trabalho roda fora da thread da UI
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "Sincronizar");
+            r = new ResultadoCelular(new ResultadoSync(false, null, false, null, null, SincronizadorCelular.MensagemErroInesperado), null);
+        }
         await RegistrarAsync(r);
     }
 
-    /// <summary>Guarda o resultado (inclusive o da primeira sincronização após vincular) e refaz a barra.</summary>
+    /// <summary>Guarda o resultado (inclusive o da primeira sincronização após vincular) e refaz a barra. Nunca lança.</summary>
     public async Task RegistrarAsync(ResultadoCelular resultado)
     {
         _ultimo = resultado;
         await AtualizarAsync();
-        Sincronizou?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            Sincronizou?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "Sincronizou");
+        }
     }
 
+    /// <summary>Refaz a barra a partir do banco (fora da thread da UI). Nunca lança.</summary>
     public async Task AtualizarAsync()
     {
-        var estado = await _servico.ObterEstadoAsync();
-        var pendentes = estado.Revogado ? await _servico.PendentesAsync() : 0;
-        var barra = BarraStatus.Montar(estado, _ultimo, pendentes, _versao.Codigo, _relogio.AgoraUtc, TimeZoneInfo.Local);
-        await _navegacao.NaUiAsync(() =>
+        BarraStatus barra;
+        try
         {
-            Texto = barra.Texto;
-            Detalhe = barra.Detalhe;
-            TemDetalhe = barra.Detalhe is not null;
-            _acao = barra.Acao;
-            _download = barra.Download;
-            TextoAcao = barra.Acao switch { AcaoBarra.VincularDeNovo => "Vincular de novo", AcaoBarra.Baixar => "Baixar", _ => null };
-            TemAcao = TextoAcao is not null;
-            SomenteLeitura = barra.SomenteLeitura;
-        });
+            barra = await Task.Run(async () =>
+            {
+                var estado = await _servico.ObterEstadoAsync();
+                var pendentes = estado.Revogado ? await _servico.PendentesAsync() : 0;
+                return BarraStatus.Montar(estado, _ultimo, pendentes, _versao.Codigo, _relogio.AgoraUtc, TimeZoneInfo.Local);
+            });
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "BarraStatus");
+            barra = new BarraStatus(SincronizadorCelular.MensagemErroInesperado, null, AcaoBarra.Nenhuma, null, SomenteLeitura);
+        }
+
+        try
+        {
+            await _navegacao.NaUiAsync(() =>
+            {
+                Texto = barra.Texto;
+                Detalhe = barra.Detalhe;
+                TemDetalhe = barra.Detalhe is not null;
+                _acao = barra.Acao;
+                _download = barra.Download;
+                TextoAcao = barra.Acao switch { AcaoBarra.VincularDeNovo => "Vincular de novo", AcaoBarra.Baixar => "Baixar", _ => null };
+                TemAcao = TextoAcao is not null;
+                SomenteLeitura = barra.SomenteLeitura;
+            });
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "BarraStatus.UI");
+        }
     }
 
+    /// <summary>Nunca lança (ex.: nenhum navegador instalado).</summary>
     [RelayCommand]
     private async Task AcaoAsync()
     {
-        switch (_acao)
+        try
         {
-            case AcaoBarra.VincularDeNovo:
-                await _navegacao.MostrarVincularAsync();
-                break;
-            case AcaoBarra.Baixar when _download is { } url:
-                await _navegacao.AbrirNoNavegadorAsync(url);
-                break;
+            switch (_acao)
+            {
+                case AcaoBarra.VincularDeNovo:
+                    await _navegacao.MostrarVincularAsync();
+                    break;
+                case AcaoBarra.Baixar when _download is { } url:
+                    await _navegacao.AbrirNoNavegadorAsync(url);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "BarraStatus.Acao");
+            await _navegacao.NaUiAsync(() =>
+            {
+                Detalhe = _acao == AcaoBarra.Baixar
+                    ? "Não foi possível abrir o navegador para baixar a nova versão."
+                    : SincronizadorCelular.MensagemErroInesperado;
+                TemDetalhe = true;
+            });
         }
     }
 }

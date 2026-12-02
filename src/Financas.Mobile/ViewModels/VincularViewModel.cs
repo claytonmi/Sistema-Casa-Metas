@@ -28,12 +28,42 @@ public partial class VincularViewModel(
 
     partial void OnMensagemChanged(string? value) => TemMensagem = !string.IsNullOrEmpty(value);
 
-    public async Task CarregarAsync() => PodeVoltar = (await servico.ObterEstadoAsync()).Vinculado;
+    /// <summary>Nunca lança (chamado de OnAppearing).</summary>
+    public async Task CarregarAsync()
+    {
+        try
+        {
+            PodeVoltar = (await Task.Run(servico.ObterEstadoAsync)).Vinculado;
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "Vincular.Carregar");
+            PodeVoltar = false;
+        }
+    }
 
     private bool PodeLer() => !Ocupado;
 
+    /// <summary>Nenhuma exceção sai do comando (sairia na thread da UI e fecharia o app).</summary>
     [RelayCommand(CanExecute = nameof(PodeLer))]
     private async Task LerQrAsync()
+    {
+        try
+        {
+            await LerEVincularAsync();
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "Vincular.LerQr");
+            Mensagem = SincronizadorCelular.MensagemErroInesperado;
+        }
+        finally
+        {
+            Ocupado = false;
+        }
+    }
+
+    private async Task LerEVincularAsync()
     {
         Mensagem = null;
         if (!await dialogos.GarantirCameraAsync())
@@ -57,31 +87,29 @@ public partial class VincularViewModel(
 
         Ocupado = true;
         Mensagem = "Vinculando…";
-        try
+        // Erros de rede, do PC e inesperados já voltam como mensagem (o vínculo roda fora da thread da UI).
+        var r = await sincronizador.TentarVincularAsync(analise.Convite!, nomeAparelho(), descartar);
+        if (!r.Sucesso)
         {
-            var r = await sincronizador.VincularAsync(analise.Convite!, nomeAparelho(), descartar, CancellationToken.None);
-            await status.RegistrarAsync(r);
-            Mensagem = null;
-            await navegacao.MostrarPrincipalAsync();
+            Mensagem = r.Erro;
+            return;
         }
-        catch (PcNaoEncontradoException)
-        {
-            Mensagem = ServicoSincronizacaoCelular.MensagemPcNaoEncontrado;
-        }
-        catch (ErroSyncException ex)
-        {
-            Mensagem = ex.Erro.Mensagem;
-        }
-        catch (RegraNegocioException ex)
-        {
-            Mensagem = ex.Message;
-        }
-        finally
-        {
-            Ocupado = false;
-        }
+        await status.RegistrarAsync(r.Resultado!);
+        Mensagem = null;
+        await navegacao.MostrarPrincipalAsync();
     }
 
     [RelayCommand]
-    private Task VoltarAsync() => navegacao.MostrarPrincipalAsync();
+    private async Task VoltarAsync()
+    {
+        try
+        {
+            await navegacao.MostrarPrincipalAsync();
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex, "Vincular.Voltar");
+            Mensagem = SincronizadorCelular.MensagemErroInesperado;
+        }
+    }
 }

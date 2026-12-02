@@ -49,7 +49,12 @@ public static class MauiProgram
         s.AddSingleton<ICofreChaves, CofreChaves>();
         s.AddSingleton<IRedeCelular, RedeCelular>();
         s.AddSingleton<IDispositivoLocal>(sp => new ContextoSincronizacaoCelular(sp.GetRequiredService<ContextoSincronizacao>()));
-        s.AddSingleton<SincronizadorCelular>();
+        s.AddSingleton(sp =>
+        {
+            var sincronizador = ActivatorUtilities.CreateInstance<SincronizadorCelular>(sp);
+            sincronizador.AoErro = ex => Registro.Erro(ex, "SincronizadorCelular");
+            return sincronizador;
+        });
 
         s.AddSingleton<Navegacao>();
         s.AddSingleton<INavegacao>(sp => sp.GetRequiredService<Navegacao>());

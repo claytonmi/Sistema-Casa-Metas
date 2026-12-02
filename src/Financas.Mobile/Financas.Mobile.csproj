@@ -20,9 +20,10 @@
   </PropertyGroup>
 
   <!-- O aapt2 do Android falha (APT2265) quando o caminho tem caracteres não ASCII, como em "Finanças": nesse caso
-       os arquivos intermediários vão para uma pasta ASCII na pasta temporária do usuário. -->
+       os arquivos intermediários vão para uma pasta ASCII na pasta temporária do usuário, uma por cópia do projeto
+       (o hash do caminho separa clones e worktrees). -->
   <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectDirectory)', '[^\x00-\x7F]'))">
-    <IntermediateOutputPath>$([System.IO.Path]::GetTempPath())CasaMetas.Mobile\obj\$(Configuration)\</IntermediateOutputPath>
+    <IntermediateOutputPath>$([System.IO.Path]::GetTempPath())CasaMetas.Mobile-$([MSBuild]::StableStringHash('$(MSBuildProjectDirectory)'))\obj\$(Configuration)\</IntermediateOutputPath>
   </PropertyGroup>
 
   <ItemGroup>

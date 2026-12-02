@@ -15,6 +15,13 @@ public partial class VincularPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await _vm.CarregarAsync();
+        try
+        {
+            await _vm.CarregarAsync(); // já não lança; o try protege o async void de qualquer mudança futura
+        }
+        catch (Exception ex)
+        {
+            Infra.Registro.Erro(ex, "VincularPage.OnAppearing");
+        }
     }
 }
