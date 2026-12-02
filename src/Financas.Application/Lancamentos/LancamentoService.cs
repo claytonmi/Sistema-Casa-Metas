@@ -168,6 +168,64 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio, IUs
         return await uow.Lancamentos.ObterAsync(id);
     }
 
+    /// <summary>
+    /// Valor total da compra parcelada de cada parcela informada, por RecorrenciaId (lançamentos sem NumeroParcela são
+    /// ignorados). Uma compra dividida por "este e os próximos" vira uma cadeia de regras (RecorrenciaOrigemId); o total
+    /// é o da cadeia inteira. Duas consultas, qualquer que seja a quantidade de lançamentos. Ver <see cref="TotalDaCompra"/>.
+    /// </summary>
+    public async Task<Dictionary<Guid, decimal>> TotaisParceladosAsync(IEnumerable<Lancamento> lancamentos)
+    {
+        var pedidas = lancamentos
+            .Where(l => l.NumeroParcela is not null && l.RecorrenciaId is not null)
+            .Select(l => l.RecorrenciaId!.Value).ToHashSet();
+        if (pedidas.Count == 0) return [];
+
+        await using var uow = await fabrica.CriarAsync();
+        var regras = (await uow.Recorrencias.ParceladasAsync()).ToDictionary(r => r.Id);
+        var raizDe = new Dictionary<Guid, Guid>();
+        Guid Raiz(Guid id)
+        {
+            if (raizDe.TryGetValue(id, out var conhecida)) return conhecida;
+            var atual = id;
+            // O limite protege de um ciclo (dados corrompidos).
+            for (var passos = 0; passos < regras.Count &&
+                 regras.TryGetValue(atual, out var r) && r.RecorrenciaOrigemId is { } origem && regras.ContainsKey(origem); passos++)
+                atual = origem;
+            return raizDe[id] = atual;
+        }
+
+        var raizes = pedidas.Where(regras.ContainsKey).Select(Raiz).ToHashSet();
+        if (raizes.Count == 0) return [];
+        var daCadeia = regras.Keys.Where(id => raizes.Contains(Raiz(id))).ToList();
+        var parcelas = await uow.Lancamentos.ParcelasAsync(daCadeia);
+
+        var totais = parcelas.GroupBy(l => Raiz(l.RecorrenciaId!.Value))
+            .ToDictionary(g => g.Key, g => TotalDaCompra(regras[g.Key], g));
+        return pedidas.Where(id => regras.ContainsKey(id) && totais.ContainsKey(Raiz(id)))
+            .ToDictionary(id => id, id => totais[Raiz(id)]);
+    }
+
+    /// <summary>
+    /// Soma das parcelas de uma compra: cada parcela existente vale o valor efetivo (o pago, se paga; senão o previsto);
+    /// uma parcela excluída pelo usuário não entra; uma parcela que nunca foi gerada (compra lançada a partir da parcela N)
+    /// vale o valor-base da regra <paramref name="raiz"/>.
+    /// </summary>
+    public static decimal TotalDaCompra(Recorrencia raiz, IEnumerable<Lancamento> parcelasDaCadeia)
+    {
+        var porNumero = parcelasDaCadeia.Where(l => l.NumeroParcela is not null)
+            .GroupBy(l => l.NumeroParcela!.Value).ToList();
+        var total = porNumero
+            .Select(g => g.Where(l => !l.Excluido).OrderBy(l => l.Id).FirstOrDefault())
+            .Sum(l => l is null ? 0m : ValorEfetivo(l));
+        var quantidade = raiz.TotalParcelas ?? 0;
+        var existentes = porNumero.Select(g => g.Key).ToHashSet();
+        var nuncaGeradas = Enumerable.Range(1, Math.Max(quantidade, 0)).Count(n => !existentes.Contains(n));
+        return total + nuncaGeradas * raiz.Valor;
+    }
+
+    private static decimal ValorEfetivo(Lancamento l) =>
+        l.Status == StatusLancamento.Pago ? l.ValorPago ?? l.Valor : l.Valor;
+
     public async Task<List<Lancamento>> DoMesAsync(int ano, int mes)
     {
         var primeiro = new DateOnly(ano, mes, 1);

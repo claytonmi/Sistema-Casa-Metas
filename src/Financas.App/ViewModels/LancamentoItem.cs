@@ -9,8 +9,11 @@ public sealed class LancamentoItem
 {
     private static readonly CultureInfo PtBr = new("pt-BR");
 
-    public LancamentoItem(Lancamento l, DateOnly hoje, string? usuarioNome = null)
+    /// <param name="valorTotalCompra">Total da compra parcelada (ver LancamentoService.TotaisParceladosAsync); ignorado fora do parcelado.</param>
+    public LancamentoItem(Lancamento l, DateOnly hoje, string? usuarioNome = null, decimal? valorTotalCompra = null)
     {
+        EhParcelado = l.RecorrenciaId is not null && l.NumeroParcela is not null;
+        ValorTotal = EhParcelado ? valorTotalCompra : null;
         UsuarioNome = usuarioNome ?? "";
         Entidade = l;
         Id = l.Id;
@@ -54,7 +57,15 @@ public sealed class LancamentoItem
     public decimal Valor { get; }
     /// <summary>Positivo para recebimento, negativo para despesa (cor verde/vermelho).</summary>
     public decimal ValorAssinado { get; }
+    /// <summary>Parcela de compra parcelada ("n/N"); o fixo mensal (só ⟳) não é parcelado.</summary>
+    public bool EhParcelado { get; }
+    /// <summary>Total da compra parcelada (coluna "Valor total"); nulo fora do parcelado.</summary>
+    public decimal? ValorTotal { get; }
+    /// <summary>Ordem da coluna Situação: vencido, pendente, pago.</summary>
+    public int OrdemSituacao => Vencido ? 0 : Pago ? 2 : 1;
     public bool PodeDarBaixa => !Pago;
     public bool PodeEstornar => Pago;
     public string RotuloBaixa => Tipo == TipoLancamento.Recebimento ? "Receber" : "Pagar";
+    public string RotuloMarcarPago => Tipo == TipoLancamento.Recebimento ? "Marcar como recebido" : "Marcar como pago";
+    public string RotuloDesfazer => Tipo == TipoLancamento.Recebimento ? "Desfazer recebimento" : "Desfazer pagamento";
 }

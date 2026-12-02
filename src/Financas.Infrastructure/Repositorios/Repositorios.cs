@@ -37,6 +37,15 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
             .OrderBy(l => l.DataVencimento).ThenBy(l => l.Descricao).ThenBy(l => l.Id)
             .ToListAsync();
 
+    public async Task<List<Lancamento>> ParcelasAsync(IReadOnlyCollection<Guid> recorrenciaIds)
+    {
+        if (recorrenciaIds.Count == 0) return [];
+        var ids = recorrenciaIds.Cast<Guid?>().ToList();
+        return await db.Lancamentos.IgnoreQueryFilters().AsNoTracking()
+            .Where(l => l.NumeroParcela != null && ids.Contains(l.RecorrenciaId))
+            .ToListAsync();
+    }
+
     public Task<List<Lancamento>> GeradosPendentesAsync() =>
         db.Lancamentos
             .Where(l => l.Gerado && l.Status == StatusLancamento.Pendente && l.RecorrenciaId != null)
@@ -70,6 +79,9 @@ internal class RecorrenciaRepository(FinancasDbContext db) : IRecorrenciaReposit
         db.Recorrencias
             .Where(r => r.Tipo == TipoRecorrencia.FixoMensal && (r.DataFim == null || r.DataFim >= data))
             .ToListAsync();
+
+    public Task<List<Recorrencia>> ParceladasAsync() =>
+        db.Recorrencias.IgnoreQueryFilters().AsNoTracking().Where(r => r.Tipo == TipoRecorrencia.Parcelado).ToListAsync();
 
     public Task<bool> ExisteComCategoriaAsync(Guid categoriaId) => db.Recorrencias.AnyAsync(r => r.CategoriaId == categoriaId);
 

@@ -82,6 +82,23 @@ public partial class LancamentosViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(TemAviso))] private string? _aviso;
     public bool TemAviso => Aviso is not null;
 
+    /// <summary>Coluna escolhida no cabeçalho da grade; nulo = ordem padrão (vencimento, descrição).</summary>
+    [ObservableProperty] private ColunaLancamento? _ordenacao;
+    [ObservableProperty] private bool _ordemDecrescente;
+
+    /// <summary>Clique no cabeçalho: 1º clique crescente, cliques seguintes na mesma coluna alternam o sentido.</summary>
+    public void OrdenarPor(ColunaLancamento coluna)
+    {
+        if (Ordenacao == coluna)
+            OrdemDecrescente = !OrdemDecrescente;
+        else
+        {
+            OrdemDecrescente = false;
+            Ordenacao = coluna;
+        }
+        Reaplicar();
+    }
+
     [ObservableProperty] private int _quantidade;
     [ObservableProperty] private decimal _totalRecebimentos;
     [ObservableProperty] private decimal _totalDespesas;
@@ -133,13 +150,15 @@ public partial class LancamentosViewModel : ObservableObject
             StatusFiltro.AVencer => await _lancamentos.AVencerAsync(),
             _ => await _lancamentos.DoMesAsync(Mes.Ano, Mes.Mes),
         };
+        var totais = await _lancamentos.TotaisParceladosAsync(lista);
         var categorias = await _categorias.TodasAsync();
         var nomes = (await _usuarios.TodosAsync(true)).ToDictionary(u => u.Id, u => u.Nome);
         if (versao != _versaoCarga) return;
 
         var hoje = _relogio.Hoje;
         _fonteEspecial = especial;
-        _todos = lista.Select(l => new LancamentoItem(l, hoje, nomes.GetValueOrDefault(l.UsuarioId))).ToList();
+        _todos = lista.Select(l => new LancamentoItem(l, hoje, nomes.GetValueOrDefault(l.UsuarioId),
+            l.RecorrenciaId is { } r && totais.TryGetValue(r, out var total) ? total : null)).ToList();
 
         var opcoes = new List<Opcao<Guid>> { new(Guid.Empty, "Todas as categorias") };
         opcoes.AddRange(categorias
@@ -159,7 +178,7 @@ public partial class LancamentosViewModel : ObservableObject
     private void Reaplicar()
     {
         var hoje = _relogio.Hoje;
-        var filtrados = _todos.Where(i => Atende(i, hoje)).ToList();
+        var filtrados = OrdenacaoLancamentos.Ordenar(_todos.Where(i => Atende(i, hoje)), Ordenacao, OrdemDecrescente);
 
         Itens.Clear();
         foreach (var i in filtrados) Itens.Add(i);
@@ -202,7 +221,13 @@ public partial class LancamentosViewModel : ObservableObject
         if (await _dialogos.MostrarFormularioAsync(form)) await CarregarAsync();
     });
 
-    [RelayCommand]
+    // Disponibilidade dos comandos da linha (botões e menu de contexto).
+    private static bool TemItem(LancamentoItem? item) => item is not null;
+    private static bool PodeDarBaixa(LancamentoItem? item) => item is { PodeDarBaixa: true };
+    private static bool PodeEstornar(LancamentoItem? item) => item is { PodeEstornar: true };
+    private static bool PodeEncerrarRepeticao(LancamentoItem? item) => item is { EhFixoMensal: true };
+
+    [RelayCommand(CanExecute = nameof(TemItem))]
     private Task EditarAsync(LancamentoItem item) => ExecutarAsync(async () =>
     {
         var escopo = await EscopoAsync(item);
@@ -213,7 +238,7 @@ public partial class LancamentosViewModel : ObservableObject
         if (await _dialogos.MostrarFormularioAsync(form)) await CarregarAsync();
     });
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(TemItem))]
     private Task ExcluirAsync(LancamentoItem item) => ExecutarAsync(async () =>
     {
         EscopoAlteracao escopo;
@@ -234,7 +259,7 @@ public partial class LancamentosViewModel : ObservableObject
         if (item.Pago && escopo != EscopoAlteracao.SoEste) Aviso = "Lançamentos já pagos foram mantidos.";
     });
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PodeDarBaixa))]
     private Task DarBaixaAsync(LancamentoItem item) => ExecutarAsync(async () =>
     {
         var baixa = _novaBaixa();
@@ -242,7 +267,7 @@ public partial class LancamentosViewModel : ObservableObject
         if (await _dialogos.MostrarBaixaAsync(baixa)) await CarregarAsync();
     });
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PodeEstornar))]
     private Task EstornarAsync(LancamentoItem item) => ExecutarAsync(async () =>
     {
         if (!await _dialogos.ConfirmarAsync("Estornar baixa", $"Voltar \"{item.Descricao}\" para pendente?")) return;
@@ -250,7 +275,7 @@ public partial class LancamentosViewModel : ObservableObject
         await CarregarAsync();
     });
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(PodeEncerrarRepeticao))]
     private Task EncerrarRepeticaoAsync(LancamentoItem item) => ExecutarAsync(async () =>
     {
         if (item.RecorrenciaId is not { } recorrenciaId) return;

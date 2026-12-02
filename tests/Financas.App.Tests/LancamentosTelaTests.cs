@@ -1,0 +1,375 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Financas.App.Infra;
+using Financas.App.ViewModels;
+using Financas.App.Views;
+using Financas.Application;
+using Financas.Application.Categorias;
+using Financas.Application.Lancamentos;
+using Financas.Application.Usuarios;
+using Financas.Domain;
+using Financas.Infrastructure;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Financas.App.Tests;
+
+/// <summary>
+/// Tela Lançamentos com o view model real sobre um banco SQLite temporário: coluna "Valor total", ordenação pelo
+/// cabeçalho (inclusive depois das recargas), menu de contexto e layout da grade.
+/// </summary>
+public class LancamentosTelaTests
+{
+    private static readonly DateOnly Hoje = new(2026, 12, 1);
+
+    private sealed class Relogio : IRelogio
+    {
+        public DateOnly Hoje => LancamentosTelaTests.Hoje;
+        public DateTime AgoraUtc => Hoje.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+    }
+
+    private sealed class DialogosFalsos : IDialogos
+    {
+        public bool Confirmar { get; set; } = true;
+        public List<string> Confirmacoes { get; } = [];
+
+        public Task<bool> ConfirmarAsync(string titulo, string msg) { Confirmacoes.Add(titulo); return Task.FromResult(Confirmar); }
+        public Task MostrarErroAsync(string msg) => throw new InvalidOperationException(msg);
+        public Task<EscopoAlteracao?> PerguntarEscopoAsync() => Task.FromResult<EscopoAlteracao?>(null);
+        public Task<bool> MostrarFormularioAsync(LancamentoFormularioViewModel formulario) => throw new NotSupportedException();
+        public Task<bool> MostrarBaixaAsync(DarBaixaViewModel baixa) => throw new NotSupportedException();
+        public Task<DateOnly?> PerguntarDataAsync(string titulo, string msg, DateOnly padrao) => throw new NotSupportedException();
+        public Task<bool> MostrarPersonalizarPainelAsync(PersonalizarPainelViewModel painel) => throw new NotSupportedException();
+        public Task<bool> MostrarCategoriaAsync(CategoriaFormularioViewModel formulario) => throw new NotSupportedException();
+        public Task<bool> MostrarUsuarioAsync(UsuarioFormularioViewModel formulario) => throw new NotSupportedException();
+        public Task<bool> MostrarConfigurarFamiliaAsync(ConfigurarFamiliaViewModel formulario) => throw new NotSupportedException();
+        public Task<bool> MostrarAdicionarCelularAsync(AdicionarCelularViewModel adicionar) => throw new NotSupportedException();
+        public string? EscolherArquivoParaSalvar(string titulo, string nomeSugerido, string filtro) => throw new NotSupportedException();
+    }
+
+    private sealed class Ambiente : IAsyncDisposable
+    {
+        private readonly string _pasta = Path.Combine(Path.GetTempPath(), "financas-teste-" + Guid.NewGuid().ToString("N"));
+        private ServiceProvider _sp = null!;
+        public DialogosFalsos Dialogos { get; } = new();
+        public LancamentoService Lancamentos => _sp.GetRequiredService<LancamentoService>();
+        public Guid CategoriaDespesa { get; private set; }
+
+        public static async Task<Ambiente> CriarAsync()
+        {
+            var a = new Ambiente();
+            var caminho = Path.Combine(a._pasta, "financas.db");
+            var relogio = new Relogio();
+            await new DbInicializador(caminho, PapelBanco.Pc, relogio).InicializarAsync();
+            var s = new ServiceCollection();
+            s.AddSingleton<IRelogio>(relogio);
+            s.AddInfraestrutura(caminho, PapelBanco.Pc);
+            s.AddAplicacao();
+            a._sp = s.BuildServiceProvider();
+            await a._sp.GetRequiredService<UsuarioAtualService>().CarregarAsync();
+            a.CategoriaDespesa = (await a._sp.GetRequiredService<CategoriaService>().TodasAsync())
+                .First(c => c.Tipo == TipoLancamento.Despesa).Id;
+            return a;
+        }
+
+        public LancamentosViewModel CriarVm() => new(
+            Lancamentos, _sp.GetRequiredService<EdicaoService>(), _sp.GetRequiredService<CategoriaService>(),
+            _sp.GetRequiredService<UsuarioService>(), new MesNavegavel(new Relogio()), new Relogio(), Dialogos,
+            () => throw new NotSupportedException(), () => throw new NotSupportedException());
+
+        public Task<Guid> CriarAsync(string descricao, decimal valor, TipoRepeticao rep = TipoRepeticao.Unico,
+            int dia = 10, int? parcelas = null, int atual = 1) =>
+            Lancamentos.CriarAsync(new NovoLancamento(TipoLancamento.Despesa, descricao, valor, CategoriaDespesa,
+                new DateOnly(2026, 12, dia), rep, TotalParcelas: parcelas, ParcelaAtual: atual));
+
+        public async ValueTask DisposeAsync()
+        {
+            await _sp.DisposeAsync();
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(_pasta, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    // ---- View model ----
+
+    [Fact]
+    public async Task Parcelado_tem_valor_total_da_compra_e_os_demais_nao()
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        await amb.CriarAsync("Mercado", 50m);
+        await amb.CriarAsync("Aluguel", 900m, TipoRepeticao.FixoMensal);
+        await amb.CriarAsync("Notebook", 138.15m, TipoRepeticao.Parcelado, parcelas: 5, atual: 3);
+        var vm = amb.CriarVm();
+        await vm.CarregarAsync();
+
+        var parcela = vm.Itens.Single(i => i.Descricao == "Notebook");
+        Assert.Equal("3/5", parcela.Parcela);
+        Assert.Equal(27.63m, parcela.Valor);
+        Assert.Equal(138.15m, parcela.ValorTotal);
+        Assert.Null(vm.Itens.Single(i => i.Descricao == "Mercado").ValorTotal);
+        var fixo = vm.Itens.Single(i => i.Descricao == "Aluguel");
+        Assert.True(fixo.TemRecorrencia);
+        Assert.Null(fixo.ValorTotal);
+    }
+
+    [Fact]
+    public async Task Clique_no_cabecalho_ordena_alterna_e_a_ordem_sobrevive_as_recargas()
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        await amb.CriarAsync("banana", 30m, dia: 5);
+        await amb.CriarAsync("Ábaco", 10m, dia: 20);
+        await amb.CriarAsync("cereja", 20m, dia: 1);
+        var vm = amb.CriarVm();
+        await vm.CarregarAsync();
+        string[] Nomes() => vm.Itens.Select(i => i.Descricao).ToArray();
+
+        Assert.Equal(["cereja", "banana", "Ábaco"], Nomes()); // padrão: vencimento
+
+        vm.OrdenarPor(ColunaLancamento.Descricao);
+        Assert.Equal(["Ábaco", "banana", "cereja"], Nomes());
+        vm.OrdenarPor(ColunaLancamento.Descricao);
+        Assert.True(vm.OrdemDecrescente);
+        Assert.Equal(["cereja", "banana", "Ábaco"], Nomes());
+
+        vm.OrdenarPor(ColunaLancamento.Valor); // outra coluna volta a crescente
+        Assert.False(vm.OrdemDecrescente);
+        Assert.Equal(["Ábaco", "cereja", "banana"], Nomes());
+
+        await amb.CriarAsync("damasco", 15m, dia: 3);
+        await vm.CarregarAsync();
+        Assert.Equal(["Ábaco", "damasco", "cereja", "banana"], Nomes());
+        vm.Busca = "c";
+        Assert.Equal(ColunaLancamento.Valor, vm.Ordenacao);
+        Assert.Equal(["Ábaco", "damasco", "cereja"], Nomes());
+    }
+
+    [Fact]
+    public void Ordenacao_por_valor_total_deixa_os_sem_total_no_fim_e_situacao_vai_de_vencido_a_pago()
+    {
+        static LancamentoItem Item(string d, decimal? total, StatusLancamento status, int dia) => new(
+            new Domain.Entidades.Lancamento
+            {
+                Descricao = d, Valor = 1m, Status = status, DataVencimento = new DateOnly(2026, 12, dia),
+                RecorrenciaId = total is null ? null : Guid.NewGuid(), NumeroParcela = total is null ? null : 1,
+            }, Hoje, valorTotalCompra: total);
+
+        var itens = new List<LancamentoItem>
+        {
+            Item("sem", null, StatusLancamento.Pendente, 5),
+            Item("cem", 100m, StatusLancamento.Pago, 10),
+            Item("dez", 10m, StatusLancamento.Pendente, 1),
+            new(new Domain.Entidades.Lancamento { Descricao = "atrasado", Valor = 1m, DataVencimento = new DateOnly(2026, 11, 20) }, Hoje),
+        };
+
+        string[] Por(ColunaLancamento c, bool desc) =>
+            OrdenacaoLancamentos.Ordenar(itens, c, desc).Select(i => i.Descricao).ToArray();
+
+        Assert.Equal(["dez", "cem", "sem", "atrasado"], Por(ColunaLancamento.ValorTotal, false));
+        Assert.Equal(["cem", "dez", "sem", "atrasado"], Por(ColunaLancamento.ValorTotal, true));
+        Assert.Equal(["atrasado", "dez", "sem", "cem"], Por(ColunaLancamento.Situacao, false));
+        Assert.Equal(["cem", "sem", "dez", "atrasado"], Por(ColunaLancamento.Situacao, true));
+        Assert.Equal(["sem", "cem", "dez", "atrasado"], OrdenacaoLancamentos.Ordenar(itens, null, false).Select(i => i.Descricao));
+    }
+
+    [Fact]
+    public async Task Comandos_da_linha_so_ficam_disponiveis_quando_fazem_sentido()
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        var id = await amb.CriarAsync("Luz", 120m);
+        await amb.CriarAsync("Aluguel", 900m, TipoRepeticao.FixoMensal);
+        await amb.Lancamentos.DarBaixaAsync(id, Hoje, 120m);
+        var vm = amb.CriarVm();
+        await vm.CarregarAsync();
+        var pago = vm.Itens.Single(i => i.Descricao == "Luz");
+        var fixo = vm.Itens.First(i => i.Descricao == "Aluguel");
+
+        Assert.False(vm.DarBaixaCommand.CanExecute(pago));
+        Assert.True(vm.EstornarCommand.CanExecute(pago));
+        Assert.True(vm.DarBaixaCommand.CanExecute(fixo));
+        Assert.False(vm.EstornarCommand.CanExecute(fixo));
+        Assert.True(vm.EncerrarRepeticaoCommand.CanExecute(fixo));
+        Assert.False(vm.EncerrarRepeticaoCommand.CanExecute(pago));
+        Assert.True(vm.EditarCommand.CanExecute(pago));
+        Assert.True(vm.ExcluirCommand.CanExecute(pago));
+        Assert.False(vm.EditarCommand.CanExecute(null));
+        Assert.Equal("Marcar como pago", fixo.RotuloMarcarPago);
+        Assert.Equal("Desfazer pagamento", pago.RotuloDesfazer);
+    }
+
+    // ---- Tela (STA) ----
+
+    /// <summary>
+    /// A página resolve estilos do WPF-UI com StaticResource ao ser criada, antes de ter uma janela: como no app real,
+    /// eles precisam estar nos recursos da Application. Só pode haver uma Application por processo, então todas as
+    /// telas deste arquivo rodam numa única thread STA que vive até o fim dos testes.
+    /// </summary>
+    private static readonly Lazy<Dispatcher> ThreadDaTela = new(() =>
+    {
+        Dispatcher? dispatcher = null;
+        using var pronto = new ManualResetEventSlim();
+        var t = new Thread(() =>
+        {
+            var app = System.Windows.Application.Current ?? new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ThemesDictionary());
+            app.Resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ControlsDictionary());
+            dispatcher = Dispatcher.CurrentDispatcher;
+            pronto.Set();
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        pronto.Wait();
+        return dispatcher!;
+    });
+
+    private static void EmSta(Func<Task> acao)
+    {
+        var tarefa = ThreadDaTela.Value.InvokeAsync(acao).Task.Unwrap();
+        if (Task.WhenAny(tarefa, Task.Delay(TimeSpan.FromSeconds(60))).GetAwaiter().GetResult() != tarefa)
+            throw new TimeoutException("a tela não respondeu");
+        tarefa.GetAwaiter().GetResult();
+    }
+
+    private static async Task EsperarAsync(Func<bool> condicao)
+    {
+        for (var i = 0; i < 300 && !condicao(); i++)
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await Task.Delay(1);
+        Assert.True(condicao(), "a tela não chegou ao estado esperado");
+    }
+
+    private static IEnumerable<DependencyObject> Descendentes(DependencyObject raiz)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(raiz); i++)
+        {
+            var filho = VisualTreeHelper.GetChild(raiz, i);
+            yield return filho;
+            foreach (var d in Descendentes(filho)) yield return d;
+        }
+    }
+
+    private static (Window janela, LancamentosPage pagina, DataGrid grade) Hospedar(LancamentosViewModel vm, double largura)
+    {
+        var pagina = new LancamentosPage(vm);
+        var janela = new Window
+        {
+            Width = largura, Height = 600, Left = -10000, Top = -10000, ShowInTaskbar = false, ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual, Content = new Frame { Content = pagina },
+        };
+        janela.Show();
+        return (janela, pagina, (DataGrid)pagina.FindName("Grade"));
+    }
+
+    private static Rect Limites(FrameworkElement e, Visual relativoA) =>
+        e.TransformToAncestor(relativoA).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+
+    [Fact]
+    public void Tela_alinha_valores_a_direita_mostra_o_total_e_o_menu_desfaz_o_pagamento() => EmSta(async () =>
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        var luz = await amb.CriarAsync("Luz", 120m);
+        await amb.CriarAsync("Notebook", 138.15m, TipoRepeticao.Parcelado, parcelas: 5, atual: 3);
+        await amb.Lancamentos.DarBaixaAsync(luz, Hoje, 120m);
+        var vm = amb.CriarVm();
+        var (janela, _, grade) = Hospedar(vm, 1300);
+        try
+        {
+            await EsperarAsync(() => vm.Itens.Count == 2 && Descendentes(grade).OfType<DataGridRow>().Count() == 2);
+
+            // Cabeçalho "Valor" e o valor da célula terminam na mesma borda direita (com folga para a próxima coluna).
+            var colValor = grade.Columns.Single(c => (string)c.Header == "Valor");
+            var cabecalho = Descendentes(grade).OfType<System.Windows.Controls.Primitives.DataGridColumnHeader>()
+                .Single(h => h.Column == colValor);
+            var textoCabecalho = Descendentes(cabecalho).OfType<TextBlock>().First(t => t.Text == "Valor");
+            var linha = Descendentes(grade).OfType<DataGridRow>().Single(r => ((LancamentoItem)r.Item).Descricao == "Notebook");
+            var textoValor = Descendentes(linha).OfType<TextBlock>().Single(t => t.Text == "R$ 27,63");
+            // TextAlignment=Right: o texto da célula termina na borda direita do TextBlock (antes da margem).
+            var direitaCelula = Limites(textoValor, grade).Right;
+            var direitaCabecalho = Limites(textoCabecalho, grade).Right;
+            var direitaColuna = Limites(cabecalho, grade).Right;
+            var medidas = $"cabeçalho {direitaCabecalho}, célula {direitaCelula}, coluna {direitaColuna}";
+            Assert.True(Math.Abs(direitaCabecalho - direitaCelula) <= 6, "cabeçalho e valor desalinhados: " + medidas);
+            Assert.True(direitaColuna - direitaCelula is >= 12 and <= 30, "valor sem folga para a próxima coluna: " + medidas);
+
+            Assert.Contains(Descendentes(linha).OfType<TextBlock>(), t => t.Text == "R$ 138,15");
+
+            // Menu de contexto da linha paga: "Desfazer pagamento" visível, "Marcar como pago" escondido.
+            var linhaPaga = Descendentes(grade).OfType<DataGridRow>().Single(r => ((LancamentoItem)r.Item).Descricao == "Luz");
+            var menu = linhaPaga.ContextMenu;
+            Assert.NotNull(menu);
+            menu.PlacementTarget = linhaPaga;
+            menu.IsOpen = true;
+            await EsperarAsync(() => menu.Items.OfType<MenuItem>().First().Command is not null);
+            var itens = menu.Items.OfType<MenuItem>().ToList();
+            Assert.Equal(Visibility.Collapsed, itens.Single(m => (string)m.Header == "Marcar como pago").Visibility);
+            var desfazer = itens.Single(m => (string)m.Header == "Desfazer pagamento");
+            Assert.Equal(Visibility.Visible, desfazer.Visibility);
+            Assert.Contains(itens, m => (string)m.Header == "Editar" && m.Command == vm.EditarCommand);
+            Assert.Contains(itens, m => (string)m.Header == "Excluir" && m.Command == vm.ExcluirCommand);
+            Assert.True(desfazer.IsEnabled);
+            menu.IsOpen = false;
+
+            desfazer.Command.Execute(desfazer.CommandParameter);
+            await EsperarAsync(() => vm.Itens.Single(i => i.Descricao == "Luz").Pago == false);
+            Assert.Equal(["Estornar baixa"], amb.Dialogos.Confirmacoes); // mesma confirmação do botão
+        }
+        finally { janela.Close(); }
+    });
+
+    [Fact]
+    public void Seta_de_ordenacao_continua_no_cabecalho_depois_de_recarregar() => EmSta(async () =>
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        await amb.CriarAsync("b", 1m, dia: 1);
+        await amb.CriarAsync("a", 2m, dia: 2);
+        var vm = amb.CriarVm();
+        var (janela, _, grade) = Hospedar(vm, 1300);
+        try
+        {
+            await EsperarAsync(() => vm.Itens.Count == 2);
+            var colDescricao = grade.Columns.Single(c => c.SortMemberPath == "Descricao");
+            var args = new DataGridSortingEventArgs(colDescricao);
+            grade.GetType().GetMethod("OnSorting", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(grade, [args]);
+            Assert.Equal(ListSortDirection.Ascending, colDescricao.SortDirection);
+            Assert.Equal("a", vm.Itens[0].Descricao);
+
+            await vm.CarregarAsync();
+            await EsperarAsync(() => true);
+            Assert.Equal(ListSortDirection.Ascending, colDescricao.SortDirection);
+            Assert.Equal(["a", "b"], vm.Itens.Select(i => i.Descricao));
+            Assert.Empty(grade.Items.SortDescriptions);
+            Assert.All(grade.Columns.Where(c => c != colDescricao), c => Assert.Null(c.SortDirection));
+            Assert.False(grade.Columns.Single(c => (string)c.Header == "Ações").CanUserSort);
+        }
+        finally { janela.Close(); }
+    });
+
+    [Theory]
+    [InlineData(1300, true, true)]
+    [InlineData(920, true, false)]
+    [InlineData(780, false, false)]
+    public void Em_janela_estreita_as_acoes_continuam_visiveis(double largura, bool categoria, bool por) => EmSta(async () =>
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        await amb.CriarAsync("Uma descrição bem comprida para ocupar espaço na coluna", 10m);
+        var vm = amb.CriarVm();
+        var (janela, _, grade) = Hospedar(vm, largura);
+        try
+        {
+            await EsperarAsync(() => Descendentes(grade).OfType<DataGridRow>().Any());
+            var acoes = grade.Columns.Single(c => (string)c.Header == "Ações");
+            var cabecalho = Descendentes(grade).OfType<System.Windows.Controls.Primitives.DataGridColumnHeader>()
+                .Single(h => h.Column == acoes);
+            Assert.True(Limites(cabecalho, grade).Right <= grade.ActualWidth + 0.5,
+                $"Ações termina em {Limites(cabecalho, grade).Right}, a grade tem {grade.ActualWidth}");
+            Assert.Equal(categoria, grade.Columns.Single(c => (string)c.Header == "Categoria").Visibility == Visibility.Visible);
+            Assert.Equal(por, grade.Columns.Single(c => (string)c.Header == "Por").Visibility == Visibility.Visible);
+        }
+        finally { janela.Close(); }
+    });
+}

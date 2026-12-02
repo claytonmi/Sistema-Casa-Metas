@@ -16,6 +16,70 @@
             <Setter Property="Padding" Value="6" />
             <Setter Property="Margin" Value="0,0,2,0" />
         </Style>
+        <!-- Valores alinhados à direita: cabeçalho e células iguais, com folga antes da próxima coluna. -->
+        <Style x:Key="CabecalhoDireita" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+            <!-- Mesma folga da célula (TextoValor): o texto do cabeçalho termina onde termina o valor. -->
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" Margin="0,0,13,0" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TextoValor" TargetType="TextBlock">
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style x:Key="TextoCortado" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- Menu do botão direito na linha. ContextMenu fica fora da árvore visual: o view model chega pela Tag da linha. -->
+        <ContextMenu x:Key="MenuLinha" x:Shared="False">
+            <MenuItem Header="{Binding PlacementTarget.DataContext.RotuloMarcarPago, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Command="{Binding PlacementTarget.Tag.DarBaixaCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Visibility="{Binding PlacementTarget.DataContext.PodeDarBaixa, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolVis}}">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="CheckmarkCircle24" Filled="True" Foreground="#2E9E5B" />
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="{Binding PlacementTarget.DataContext.RotuloDesfazer, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Command="{Binding PlacementTarget.Tag.EstornarCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Visibility="{Binding PlacementTarget.DataContext.PodeEstornar, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolVis}}">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="ArrowUndo24" />
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Editar"
+                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Command="{Binding PlacementTarget.Tag.EditarCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="Edit24" />
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Excluir"
+                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Command="{Binding PlacementTarget.Tag.ExcluirCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="Delete24" />
+                </MenuItem.Icon>
+            </MenuItem>
+            <MenuItem Header="Encerrar repetição..."
+                      CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Command="{Binding PlacementTarget.Tag.EncerrarRepeticaoCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      Visibility="{Binding PlacementTarget.DataContext.EhFixoMensal, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource BoolVis}}">
+                <MenuItem.Icon>
+                    <ui:SymbolIcon Symbol="CalendarCancel24" />
+                </MenuItem.Icon>
+            </MenuItem>
+        </ContextMenu>
     </Page.Resources>
 
     <Grid Margin="24,16,24,16">
@@ -61,54 +125,97 @@
         </StackPanel>
 
         <!-- Lista -->
-        <DataGrid Grid.Row="2" ItemsSource="{Binding Itens}" AutoGenerateColumns="False" IsReadOnly="True"
-                  CanUserAddRows="False" CanUserSortColumns="False" CanUserReorderColumns="False"
+        <!-- Ordenação: o clique no cabeçalho vai para o view model (Grade_Sorting), que ordena a lista e a mantém
+             ordenada nas recargas. Colunas fixas + Descrição/Categoria/Por elásticas com mínimo: Ações sempre visível
+             (em janelas estreitas Por e depois Categoria são escondidas, ver AjustarColunas). -->
+        <DataGrid x:Name="Grade" Grid.Row="2" ItemsSource="{Binding Itens}" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserAddRows="False" CanUserSortColumns="True" CanUserReorderColumns="False"
                   HeadersVisibility="Column" SelectionMode="Single" GridLinesVisibility="Horizontal"
-                  RowHeaderWidth="0" VerticalScrollBarVisibility="Auto">
+                  RowHeaderWidth="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                  Sorting="Grade_Sorting" SizeChanged="Grade_SizeChanged">
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                    <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                    <Setter Property="ContextMenu" Value="{StaticResource MenuLinha}" />
+                </Style>
+            </DataGrid.RowStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Vencimento" Binding="{Binding VencimentoTexto}" Width="110" />
+                <DataGridTextColumn Header="Vencimento" Binding="{Binding VencimentoTexto}" Width="100" SortMemberPath="Vencimento" />
 
-                <DataGridTemplateColumn Header="Descrição" Width="*">
+                <DataGridTemplateColumn Header="Descrição" Width="2*" MinWidth="120" SortMemberPath="Descricao">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Descricao}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding Parcela}" Margin="8,0,0,0" Opacity="0.7" VerticalAlignment="Center" />
-                                <ui:SymbolIcon Symbol="ArrowRepeatAll24" Margin="8,0,0,0" FontSize="14" Opacity="0.7"
+                            <!-- Alinhada à esquerda com a coluna 0 em "*": o texto ocupa só o que precisa e, sem espaço,
+                                 é cortado com reticências sem esconder "n/N" e o ⟳. -->
+                            <Grid VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Descricao}" ToolTip="{Binding Descricao}"
+                                           Style="{StaticResource TextoCortado}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Parcela}" Margin="8,0,0,0" Opacity="0.7" VerticalAlignment="Center" />
+                                <ui:SymbolIcon Grid.Column="2" Symbol="ArrowRepeatAll24" Margin="8,0,4,0" FontSize="14" Opacity="0.7"
                                                ToolTip="Repete"
                                                Visibility="{Binding TemRecorrencia, Converter={StaticResource BoolVis}}" />
-                            </StackPanel>
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="Categoria" Width="170">
+                <DataGridTemplateColumn x:Name="ColunaCategoria" Header="Categoria" Width="*" MinWidth="110" SortMemberPath="Categoria">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid VerticalAlignment="Center" Margin="0,0,8,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
                                 <Ellipse Width="10" Height="10" Fill="{Binding CategoriaCor}" Margin="0,0,8,0" />
-                                <TextBlock Text="{Binding CategoriaNome}" />
-                            </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding CategoriaNome}" ToolTip="{Binding CategoriaNome}"
+                                           Style="{StaticResource TextoCortado}" />
+                            </Grid>
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTextColumn Header="Por" Binding="{Binding UsuarioNome}" Width="110" />
-
-                <DataGridTemplateColumn Header="Valor" Width="130">
+                <DataGridTemplateColumn x:Name="ColunaPor" Header="Por" Width="0.7*" MinWidth="70" SortMemberPath="Por">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Valor, Converter={StaticResource Moeda}}"
+                            <TextBlock Text="{Binding UsuarioNome}" Style="{StaticResource TextoCortado}" Margin="0,0,8,0" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Valor" Width="110" SortMemberPath="Valor"
+                                        HeaderStyle="{StaticResource CabecalhoDireita}">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Valor, Converter={StaticResource Moeda}}" Style="{StaticResource TextoValor}"
                                        Foreground="{Binding ValorAssinado, Converter={StaticResource CorValor}}"
-                                       FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" />
+                                       FontWeight="SemiBold" />
                         </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="Situação" Width="150">
+                <DataGridTemplateColumn x:Name="ColunaValorTotal" Header="Valor total" Width="110" SortMemberPath="ValorTotal"
+                                        HeaderStyle="{StaticResource CabecalhoDireita}">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Situacao}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ValorTotal, Converter={StaticResource Moeda}}"
+                                       Style="{StaticResource TextoValor}" Opacity="0.85"
+                                       ToolTip="Soma de todas as parcelas da compra"
+                                       ToolTipService.IsEnabled="{Binding EhParcelado}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="Situação" Width="*" MinWidth="90" SortMemberPath="Situacao">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Situacao}" ToolTip="{Binding Situacao}" TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" Margin="0,0,8,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Style.Triggers>
@@ -124,16 +231,20 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
 
-                <DataGridTemplateColumn Header="Ações" Width="190">
+                <DataGridTemplateColumn Header="Ações" Width="150" CanUserSort="False">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
-                                <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon CheckmarkCircle24}"
-                                           ToolTip="{Binding RotuloBaixa}" CommandParameter="{Binding}"
+                                <ui:Button Style="{StaticResource BotaoLinha}"
+                                           ToolTip="{Binding RotuloMarcarPago}" CommandParameter="{Binding}"
                                            Command="{Binding DataContext.DarBaixaCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                           Visibility="{Binding PodeDarBaixa, Converter={StaticResource BoolVis}}" />
+                                           Visibility="{Binding PodeDarBaixa, Converter={StaticResource BoolVis}}">
+                                    <ui:Button.Icon>
+                                        <ui:SymbolIcon Symbol="CheckmarkCircle24" Filled="True" Foreground="#2E9E5B" />
+                                    </ui:Button.Icon>
+                                </ui:Button>
                                 <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon ArrowUndo24}"
-                                           ToolTip="Estornar baixa" CommandParameter="{Binding}"
+                                           ToolTip="{Binding RotuloDesfazer}" CommandParameter="{Binding}"
                                            Command="{Binding DataContext.EstornarCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                            Visibility="{Binding PodeEstornar, Converter={StaticResource BoolVis}}" />
                                 <ui:Button Style="{StaticResource BotaoLinha}" Icon="{ui:SymbolIcon Edit24}"
