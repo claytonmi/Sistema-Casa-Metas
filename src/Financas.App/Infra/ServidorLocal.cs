@@ -67,8 +67,8 @@ public sealed class ServidorLocal(
                 {
                     cts.Dispose();
                     RegistroErros.Gravar(ex);
-                    avisos.Add(PortaEmUso(ex) ? $"Sincronização indisponível: porta {PortaUdp} em uso"
-                        : $"Sincronização indisponível: {ex.Message}");
+                    avisos.Add(PortaEmUso(ex) ? $"Descoberta automática indisponível: porta {PortaUdp} em uso"
+                        : $"Descoberta automática indisponível: {ex.Message}");
                 }
             }
         }

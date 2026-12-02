@@ -57,11 +57,15 @@ $env:CASAMETAS_KEYSTORE_SENHA = "<senha da keystore>"
 
 Sem projeto, workload ou keystore, o script avisa e gera o pacote sem APK. Arquivos `*.keystore` e `*.jks` estão no `.gitignore` e nunca devem ser versionados.
 
+A cada nova versão do app para o celular, **aumente `ApplicationVersion`** (número inteiro, o versionCode do Android) em `src/Financas.Mobile/Financas.Mobile.csproj` antes de publicar — e, se quiser, `ApplicationDisplayVersion`. É esse número que o PC compara com o do app instalado para mostrar "Nova versão disponível"; sem aumentá-lo, os celulares não são avisados (e o Android não instala um APK com versionCode igual ou menor por cima).
+
 ## Vincular celular
 
 1. Instale o Sistema Casa & Metas v2 no PC; o instalador pede permissão de administrador uma vez para liberar o programa no firewall (rede privada, TCP 47800 e UDP 47801). Se negar, os celulares não encontram o PC até reinstalar.
 2. No PC, abra o diálogo **Adicionar celular** para ver o QR code e o endereço de download do APK.
 3. No celular (mesma rede Wi-Fi), instale o APK, abra o app e leia o QR code para vincular. A partir daí a sincronização ocorre ao abrir o app ou ao tocar em Sincronizar.
+
+A liberação do firewall vale só para redes **Privadas**, e o Windows costuma marcar uma rede Wi-Fi nova como Pública. Se o celular não encontrar o computador, marque a rede Wi-Fi como Privada no Windows: **Configurações → Rede e Internet → Wi-Fi → (nome da rede) → Tipo de perfil de rede → Rede privada** (no Windows 10: Configurações → Rede e Internet → Wi-Fi → clique na rede → Perfil de rede: Privado).
 
 ## Estrutura da solução
 

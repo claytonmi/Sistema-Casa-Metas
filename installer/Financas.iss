@@ -69,8 +69,9 @@ begin
   if CurStep <> ssPostInstall then Exit;
   Programa := ExpandConstant('{app}\{#AppExe}');
   Base := 'netsh advfirewall firewall add rule name="' + NomeRegra + '" dir=in action=allow profile=private program="' + Programa + '" enable=yes';
-  // Remove a regra anterior (o erro dessa etapa é ignorado) e cria TCP 47800 e UDP 47801 de entrada.
-  Comandos := ComandoRemoverRegra + ' & ' + Base + ' protocol=TCP localport=47800 & ' + Base + ' protocol=UDP localport=47801';
+  // Remove a regra anterior (o erro dessa etapa é ignorado: &) e cria TCP 47800 e UDP 47801 de entrada; && entre as
+  // duas criações faz uma falha na primeira terminar com código diferente de zero (o cmd devolve o do último comando).
+  Comandos := ComandoRemoverRegra + ' & ' + Base + ' protocol=TCP localport=47800 && ' + Base + ' protocol=UDP localport=47801';
   if not ExecutarElevado(Comandos) then
     SuppressibleMsgBox('Não foi possível liberar o Sistema Casa & Metas no firewall do Windows (a permissão de administrador foi negada ou falhou). ' +
       'Sem isso, os celulares não vão encontrar o PC na rede. Para corrigir, instale novamente e aceite o pedido de permissão.',

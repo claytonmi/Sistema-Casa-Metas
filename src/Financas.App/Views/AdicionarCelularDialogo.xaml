@@ -41,6 +41,9 @@
             <TextBlock TextWrapping="Wrap">
                 <Run Text="3. Abra o app, toque em " /><Run Text="Vincular" FontWeight="Bold" /><Run Text=" e leia este QR de novo." />
             </TextBlock>
+            <!-- A regra do firewall vale só para redes Privadas; o Windows costuma marcar uma rede nova como Pública. -->
+            <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Opacity="0.75"
+                       Text="Se o celular não encontrar o computador, marque esta rede Wi-Fi como Privada no Windows." />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
                 <ui:Button Content="Fechar" Command="{Binding FecharCommand}" />
             </StackPanel>
