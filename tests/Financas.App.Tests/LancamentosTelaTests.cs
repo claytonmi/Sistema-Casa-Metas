@@ -15,6 +15,7 @@ using Financas.Domain;
 using Financas.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Wpf.Ui.Appearance;
 
 namespace Financas.App.Tests;
 
@@ -230,8 +231,13 @@ public class LancamentosTelaTests
         var janela = new Window
         {
             Width = largura, Height = 600, Left = -10000, Top = -10000, ShowInTaskbar = false, ShowActivated = false,
-            WindowStartupLocation = WindowStartupLocation.Manual, Content = new Frame { Content = pagina },
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            // O mesmo Frame que mostra as páginas dentro do NavigationView do aplicativo.
+            Content = new Wpf.Ui.Controls.NavigationViewContentPresenter { Content = pagina },
         };
+        // Fundo e texto do tema, como na FluentWindow do aplicativo (uma Window comum é branca com texto preto).
+        janela.SetResourceReference(Control.BackgroundProperty, "ApplicationBackgroundBrush");
+        janela.SetResourceReference(Control.ForegroundProperty, "TextFillColorPrimaryBrush");
         janela.Show();
         return (janela, pagina, (DataGrid)pagina.FindName("Grade"));
     }
@@ -383,6 +389,72 @@ public class LancamentosTelaTests
         }
         finally { janela.Close(); }
     });
+
+    /// <summary>
+    /// No tema escuro as linhas ficavam brancas com o texto claro do tema (invisível): o RowStyle era baseado no estilo
+    /// padrão do WPF para DataGridRow (fundo SystemColors.Window), não no do WPF-UI. Confere o fundo efetivo das linhas e
+    /// o contraste dos textos, ícones, rodapé e menu do botão direito nos dois temas, com e sem seleção.
+    /// </summary>
+    [Theory]
+    [InlineData(ApplicationTheme.Light)]
+    [InlineData(ApplicationTheme.Dark)]
+    public void Grade_rodape_e_menu_seguem_o_tema(ApplicationTheme tema) => TelaWpf.EmSta(async () =>
+    {
+        await using var amb = await Ambiente.CriarAsync();
+        var luz = await amb.CriarAsync("Luz", 120m);
+        await amb.CriarAsync("Notebook", 138.15m, TipoRepeticao.Parcelado, parcelas: 5, atual: 3);
+        await amb.Lancamentos.DarBaixaAsync(luz, Hoje, 120m);
+        var vm = amb.CriarVm();
+        var (janela, pagina, grade) = Hospedar(vm, 1300);
+        try
+        {
+            DataGridRow? Linha(string descricao) => Descendentes(grade).OfType<DataGridRow>()
+                .SingleOrDefault(r => r.Item is LancamentoItem i && i.Descricao == descricao && r.IsLoaded);
+            TextBlock? Texto(DependencyObject? raiz, string texto) => raiz is null ? null
+                : Descendentes(raiz).OfType<TextBlock>().FirstOrDefault(t => t.Text == texto && t.ActualWidth > 0);
+            await EsperarAsync(() => Texto(Linha("Notebook"), "Notebook") is not null && Texto(Linha("Luz"), "Luz") is not null);
+            var escuro = tema == ApplicationTheme.Dark;
+
+            void ConferirLinha(string descricao, string quando)
+            {
+                var linha = Linha(descricao)!;
+                var item = (LancamentoItem)linha.Item;
+                var fundo = CoresTela.FundoEfetivo(Texto(linha, descricao)!);
+                Assert.True(escuro == CoresTela.Luminancia(fundo) < 0.2,
+                    $"{quando}: fundo da linha {descricao} {fundo} não combina com o tema {tema}");
+                foreach (var t in new[] { item.VencimentoTexto, item.Descricao, item.UsuarioNome, item.Situacao })
+                    CoresTela.AssertLegivel(Texto(linha, t)!, $"{quando}, {descricao}: \"{t}\"");
+                foreach (var icone in Descendentes(linha).OfType<Wpf.Ui.Controls.SymbolIcon>()
+                             .Where(i => i.Symbol is Wpf.Ui.Controls.SymbolRegular.Edit24 or Wpf.Ui.Controls.SymbolRegular.Delete24))
+                    CoresTela.AssertLegivel(icone, $"{quando}, {descricao}: ícone {icone.Symbol}", minimo: 3);
+            }
+
+            ConferirLinha("Notebook", "sem seleção");
+            ConferirLinha("Luz", "sem seleção");
+            grade.SelectedItem = Linha("Notebook")!.Item;
+            await EsperarAsync(() => Linha("Notebook")?.IsSelected == true);
+            ConferirLinha("Notebook", "selecionada");
+
+            // Rodapé de totais.
+            var rodape = Descendentes(pagina).OfType<TextBlock>().First(t => t.Text.StartsWith("Saldo: "));
+            CoresTela.AssertLegivel(rodape, "rodapé");
+
+            // Menu do botão direito.
+            var linhaLuz = Linha("Luz")!;
+            var menu = linhaLuz.ContextMenu!;
+            menu.PlacementTarget = linhaLuz;
+            menu.IsOpen = true;
+            try
+            {
+                await EsperarAsync(() => Texto(menu, "Editar") is not null);
+                CoresTela.AssertLegivel(Texto(menu, "Editar")!, "menu: Editar");
+                var fundoMenu = CoresTela.FundoEfetivo(Texto(menu, "Editar")!);
+                Assert.True(escuro == CoresTela.Luminancia(fundoMenu) < 0.2, $"fundo do menu {fundoMenu} não combina com o tema {tema}");
+            }
+            finally { menu.IsOpen = false; }
+        }
+        finally { janela.Close(); }
+    }, recursosWpfUi: true, tema);
 
     [Theory]
     [InlineData(1300, true, true)]

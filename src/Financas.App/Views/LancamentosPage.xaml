@@ -4,6 +4,7 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:conv="clr-namespace:Financas.App.Infra.Conversores"
       ScrollViewer.CanContentScroll="False"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
       Title="Lançamentos">
     <!-- CanContentScroll=False: o NavigationView do WPF-UI não embrulha a página no seu DynamicScrollViewer; a grade
          (linha *) recebe a altura da janela e rola sozinha, com o rodapé de totais sempre visível (ver InicioPage.xaml). -->
@@ -136,8 +137,10 @@
                   HeadersVisibility="Column" SelectionMode="Single" GridLinesVisibility="Horizontal"
                   RowHeaderWidth="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                   Sorting="Grade_Sorting" SizeChanged="Grade_SizeChanged">
+            <!-- Baseado no estilo de linha do WPF-UI (fundo transparente, seleção e destaque do tema). {x:Type DataGridRow}
+                 seria o padrão do WPF, de fundo branco: no tema escuro o texto claro sumia nas linhas. -->
             <DataGrid.RowStyle>
-                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource DefaultDataGridRowStyle}">
                     <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
                     <Setter Property="ContextMenu" Value="{StaticResource MenuLinha}" />
                     <!-- O botão direito seleciona a linha: o destaque mostra a linha a que o menu se refere. -->

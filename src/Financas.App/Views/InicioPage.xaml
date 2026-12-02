@@ -6,9 +6,12 @@
       xmlns:conv="clr-namespace:Financas.App.Infra.Conversores"
       xmlns:infra="clr-namespace:Financas.App.Infra"
       ScrollViewer.CanContentScroll="False"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
       Title="Início">
     <!-- CanContentScroll=False: o NavigationView do WPF-UI não embrulha a página no seu DynamicScrollViewer;
-         o ScrollViewer abaixo é o único e é ele quem rola (senão ele engolia a roda sem rolar nada). -->
+         o ScrollViewer abaixo é o único e é ele quem rola (senão ele engolia a roda sem rolar nada).
+         Foreground: a página mostrada pelo Frame do NavigationView não herda a cor de texto da janela; sem ele os
+         textos ficavam pretos no tema escuro (o mesmo vale para as demais páginas). -->
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis" />
         <conv:MoedaConverter x:Key="Moeda" />

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using Wpf.Ui.Appearance;
 
 namespace Financas.App.Tests;
 
@@ -35,10 +36,11 @@ public static class TelaWpf
         return dispatcher!;
     });
 
-    public static void EmSta(Action acao, bool recursosWpfUi = false) =>
-        EmSta(() => { acao(); return Task.CompletedTask; }, recursosWpfUi);
+    public static void EmSta(Action acao, bool recursosWpfUi = false, ApplicationTheme tema = ApplicationTheme.Light) =>
+        EmSta(() => { acao(); return Task.CompletedTask; }, recursosWpfUi, tema);
 
-    public static void EmSta(Func<Task> acao, bool recursosWpfUi = false)
+    /// <param name="tema">Tema dos recursos do WPF-UI (claro ou escuro), como o que as Configurações aplicam.</param>
+    public static void EmSta(Func<Task> acao, bool recursosWpfUi = false, ApplicationTheme tema = ApplicationTheme.Light)
     {
         var tarefa = Thread.Value.InvokeAsync(async () =>
         {
@@ -46,7 +48,7 @@ public static class TelaWpf
             Assert.Empty(recursos);
             if (recursosWpfUi)
             {
-                recursos.Add(new Wpf.Ui.Markup.ThemesDictionary());
+                recursos.Add(new Wpf.Ui.Markup.ThemesDictionary { Theme = tema });
                 recursos.Add(new Wpf.Ui.Markup.ControlsDictionary());
             }
             try { await acao(); }

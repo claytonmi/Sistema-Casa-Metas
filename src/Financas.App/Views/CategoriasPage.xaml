@@ -3,6 +3,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       ScrollViewer.CanContentScroll="False"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
       Title="Categorias">
     <!-- CanContentScroll=False: o ScrollViewer da página é o único (ver InicioPage.xaml). -->
     <Page.Resources>
