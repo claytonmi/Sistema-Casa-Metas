@@ -38,6 +38,40 @@ public class BancoTests
         Assert.Equal(7, (await uow.Painel.TodosAsync()).Count);
     }
 
+    /// <summary>
+    /// No celular a sincronização (inclusive a do WorkManager) não bloqueia mais a tela: um lançamento gravado enquanto
+    /// ela segura a transação espera o banco liberar (repetição do Microsoft.Data.Sqlite até o tempo do comando, 30 s
+    /// por padrão) em vez de falhar com "database is locked".
+    /// </summary>
+    [Fact]
+    public async Task Gravar_DuranteTransacaoDeOutraConexao_EsperaEmVezDeFalhar()
+    {
+        await using var banco = await BancoTeste.CriarAsync(papel: PapelBanco.Celular);
+        var dentro = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task sincronizacao;
+        await using (var uowSync = await banco.Fabrica.CriarAsync())
+        {
+            sincronizacao = uowSync.ExecutarEmTransacaoAsync(async () =>
+            {
+                await uowSync.Configuracoes.DefinirAsync("Teste.Sync", "1");
+                dentro.SetResult();
+                await Task.Delay(700);
+            });
+            await dentro.Task;
+
+            await using (var uowTela = await banco.Fabrica.CriarAsync())
+            {
+                await uowTela.Configuracoes.DefinirAsync("Teste.Tela", "1");
+                await uowTela.SalvarAsync(); // espera o commit da outra conexão
+            }
+            await sincronizacao;
+        }
+
+        await using var uow = await banco.Fabrica.CriarAsync();
+        Assert.Equal("1", await uow.Configuracoes.ObterAsync("Teste.Sync"));
+        Assert.Equal("1", await uow.Configuracoes.ObterAsync("Teste.Tela"));
+    }
+
     [Fact]
     public async Task Valor_IdaEVolta_PreservaCentavos()
     {

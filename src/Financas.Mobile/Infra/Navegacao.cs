@@ -7,7 +7,7 @@ public interface INavegacao
 {
     Task MostrarPrincipalAsync();
     Task MostrarVincularAsync();
-    /// <summary>Mostra ou esconde a tela modal "Sincronizando…", que cobre as abas e bloqueia a navegação.</summary>
+    /// <summary>Mostra ou esconde a tela modal "Sincronizando…", que cobre as abas e bloqueia a navegação (só no botão ⟳).</summary>
     Task AtualizarSincronizandoAsync(bool mostrar);
     /// <summary>Abre a câmera e devolve o texto do primeiro QR lido, ou null se o usuário voltou.</summary>
     Task<string?> LerQrAsync();

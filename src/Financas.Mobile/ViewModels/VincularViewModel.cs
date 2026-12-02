@@ -94,6 +94,7 @@ public partial class VincularViewModel(
             Mensagem = r.Erro;
             return;
         }
+        SegundoPlano.Agendar(); // vinculado: passa a sincronizar a cada ~15 min no Wi-Fi, mesmo com o app fechado
         await status.RegistrarAsync(r.Resultado!);
         Mensagem = null;
         await navegacao.MostrarPrincipalAsync();

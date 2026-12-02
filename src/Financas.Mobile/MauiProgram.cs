@@ -46,6 +46,7 @@ public static class MauiProgram
         s.AddInfraestrutura(caminho, PapelBanco.Celular);
         s.AddAplicacao();
         s.AddSingleton(sp => new DbInicializador(caminho, PapelBanco.Celular, sp.GetRequiredService<IRelogio>()));
+        s.AddSingleton<InicializacaoCelular>(); // banco + estado do vínculo, uma vez por processo (app ou WorkManager)
 
         // No celular quem lança é sempre o usuário vinculado (substitui o seletor do Windows).
         s.AddSingleton<UsuarioVinculado>();

@@ -37,6 +37,8 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
+    <!-- Sincronização em segundo plano. 2.10.3: as mesmas versões de AndroidX.Core (1.16) e Lifecycle (2.9.2) do MAUI. -->
+    <PackageReference Include="Xamarin.AndroidX.Work.Runtime" Version="2.10.3" />
   </ItemGroup>
 
   <!-- Gráficos: o mesmo código do Windows (mesmo LiveChartsCore 2.2.0), compilado aqui sem cópia. -->

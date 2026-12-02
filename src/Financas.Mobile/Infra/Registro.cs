@@ -10,4 +10,10 @@ public static class Registro
         try { Android.Util.Log.Error(Tag, $"{onde}: {ex}"); }
         catch { /* o log nunca pode derrubar o app */ }
     }
+
+    public static void Info(string mensagem)
+    {
+        try { Android.Util.Log.Info(Tag, mensagem); }
+        catch { /* o log nunca pode derrubar o app */ }
+    }
 }

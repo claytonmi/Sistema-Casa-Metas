@@ -24,16 +24,18 @@ public partial class SincronizacaoViewModel : ObservableObject
     private ResultadoCelular? _ultimo;
     private Uri? _download;
     private AcaoBarra _acao;
+    private int _geracaoBarra;
 
     public SincronizacaoViewModel(
         SincronizadorCelular sincronizador, ServicoSincronizacaoCelular servico, IRelogio relogio, INavegacao navegacao, VersaoApp versao)
     {
         (_sincronizador, _servico, _relogio, _navegacao, _versao) = (sincronizador, servico, relogio, navegacao, versao);
-        _sincronizador.SincronizandoMudou += (_, ativo) =>
+        _sincronizador.SincronizandoMudou += (_, _) =>
         {
-            // Chega de uma thread de trabalho: tudo o que mexe na tela passa pela Navegacao (thread da UI).
-            Observar(_navegacao.AtualizarSincronizandoAsync(ativo), "Sincronizando"); // chamado já, na ordem dos avisos
+            // Chega de uma thread de trabalho (de qualquer origem: abrir, voltar, ⟳ ou WorkManager): a barra mostra ou
+            // tira "Sincronizando…". A tela que bloqueia é só do ⟳ (SincronizarAsync com origem Manual).
             Observar(_navegacao.NaUiAsync(() => Sincronizando = _sincronizador.Sincronizando), "Sincronizando.UI");
+            Observar(AtualizarAsync(), "Sincronizando.Barra");
         };
     }
 
@@ -52,19 +54,35 @@ public partial class SincronizacaoViewModel : ObservableObject
     [ObservableProperty] public partial bool SomenteLeitura { get; set; } = true;
     [ObservableProperty] public partial bool Sincronizando { get; set; }
 
-    /// <summary>Nunca lança: chamado pelo ⟳, ao abrir e ao voltar para o app.</summary>
+    /// <summary>Botão ⟳: a tela "Sincronizando…" bloqueia as abas até terminar.</summary>
     [RelayCommand]
-    public async Task SincronizarAsync()
+    private Task SincronizarAgoraAsync() => SincronizarAsync(OrigemSincronizacao.Manual);
+
+    /// <summary>
+    /// Nunca lança: chamado pelo ⟳ (Manual), ao abrir e ao voltar para o app (Automatica). Só a origem Manual mostra a
+    /// tela que bloqueia (<see cref="PoliticaSincronizacao.BloqueiaTela"/>); as outras aparecem só na barra.
+    /// </summary>
+    public async Task SincronizarAsync(OrigemSincronizacao origem)
     {
+        var bloquear = PoliticaSincronizacao.BloqueiaTela(origem);
         ResultadoCelular r;
         try
         {
+            if (bloquear) await _navegacao.AtualizarSincronizandoAsync(true);
             r = await _sincronizador.SincronizarAsync(); // não lança; o trabalho roda fora da thread da UI
         }
         catch (Exception ex)
         {
             Registro.Erro(ex, "Sincronizar");
             r = new ResultadoCelular(new ResultadoSync(false, null, false, null, null, SincronizadorCelular.MensagemErroInesperado), null);
+        }
+        finally
+        {
+            if (bloquear)
+            {
+                try { await _navegacao.AtualizarSincronizandoAsync(false); }
+                catch (Exception ex) { Registro.Erro(ex, "Sincronizar.Desbloquear"); }
+            }
         }
         await RegistrarAsync(r);
     }
@@ -84,9 +102,14 @@ public partial class SincronizacaoViewModel : ObservableObject
         }
     }
 
-    /// <summary>Refaz a barra a partir do banco (fora da thread da UI). Nunca lança.</summary>
+    /// <summary>Refaz a barra a partir do banco (fora da thread da UI), com "Sincronizando…" se houver uma em andamento. Nunca lança.</summary>
     public async Task AtualizarAsync()
     {
+        // Atualizações se cruzam (início e fim de uma sincronização, resultado registrado): só a pedida por último
+        // chega à tela, para um "Sincronizando…" atrasado não ficar por cima do resultado.
+        var geracao = Interlocked.Increment(ref _geracaoBarra);
+        var sincronizando = _sincronizador.Sincronizando;
+        var ultimo = _ultimo;
         BarraStatus barra;
         try
         {
@@ -94,7 +117,7 @@ public partial class SincronizacaoViewModel : ObservableObject
             {
                 var estado = await _servico.ObterEstadoAsync();
                 var pendentes = estado.Revogado ? await _servico.PendentesAsync() : 0;
-                return BarraStatus.Montar(estado, _ultimo, pendentes, _versao.Codigo, _relogio.AgoraUtc, TimeZoneInfo.Local);
+                return BarraStatus.Montar(estado, ultimo, pendentes, _versao.Codigo, _relogio.AgoraUtc, TimeZoneInfo.Local, sincronizando);
             });
         }
         catch (Exception ex)
@@ -107,6 +130,7 @@ public partial class SincronizacaoViewModel : ObservableObject
         {
             await _navegacao.NaUiAsync(() =>
             {
+                if (geracao != Volatile.Read(ref _geracaoBarra)) return;
                 Texto = barra.Texto;
                 Detalhe = barra.Detalhe;
                 TemDetalhe = barra.Detalhe is not null;

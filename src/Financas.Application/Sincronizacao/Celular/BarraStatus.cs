@@ -16,13 +16,19 @@ public sealed record BarraStatus(string Texto, string? Detalhe, AcaoBarra Acao, 
     public const string TextoNovaVersao = "Nova versão disponível";
     public const string TextoNunca = "Ainda não sincronizado";
     public const string TextoSemVinculo = "Celular não vinculado";
+    public const string TextoSincronizando = "Sincronizando…";
 
     private static readonly CultureInfo PtBr = new("pt-BR");
 
     /// <param name="ultimo">Resultado da última tentativa nesta execução do app (null: nenhuma ainda).</param>
     /// <param name="versaoApp">Código de versão (versionCode) deste app.</param>
+    /// <param name="sincronizando">
+    /// Há uma sincronização em andamento (ao abrir, ao voltar ou em segundo plano, que não bloqueiam a tela): a barra
+    /// mostra <see cref="TextoSincronizando"/> e, na segunda linha, a última sincronização.
+    /// </param>
     public static BarraStatus Montar(
-        EstadoSincronizacao estado, ResultadoCelular? ultimo, int pendentes, int versaoApp, DateTime agoraUtc, TimeZoneInfo fuso)
+        EstadoSincronizacao estado, ResultadoCelular? ultimo, int pendentes, int versaoApp, DateTime agoraUtc, TimeZoneInfo fuso,
+        bool sincronizando = false)
     {
         ArgumentNullException.ThrowIfNull(estado);
         if (!estado.Vinculado) return new BarraStatus(TextoSemVinculo, null, AcaoBarra.VincularDeNovo, null, true);
@@ -30,6 +36,7 @@ public sealed record BarraStatus(string Texto, string? Detalhe, AcaoBarra Acao, 
             return new BarraStatus($"Celular desvinculado — somente leitura · {Alteracoes(pendentes)}", null, AcaoBarra.VincularDeNovo, null, true);
 
         var quando = (ultimo?.Sync.UltimaSincronizacao ?? estado.Ultima) is { } u ? "Última sinc.: " + Quando(u, agoraUtc, fuso) : TextoNunca;
+        if (sincronizando) return new BarraStatus(TextoSincronizando, quando, AcaoBarra.Nenhuma, null, false);
         if (ultimo is null) return new BarraStatus(quando, null, AcaoBarra.Nenhuma, null, false);
 
         var s = ultimo.Sync;

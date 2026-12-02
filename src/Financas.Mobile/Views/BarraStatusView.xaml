@@ -7,7 +7,7 @@
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="8,4"
           BackgroundColor="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray900}}">
         <Button Text="⟳" FontSize="20" Padding="8,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
-                Command="{Binding SincronizarCommand}"
+                Command="{Binding SincronizarAgoraCommand}"
                 SemanticProperties.Description="Sincronizar agora" />
         <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
             <Label Text="{Binding Texto}" FontSize="13" LineBreakMode="WordWrap" />

@@ -1,5 +1,5 @@
+using Financas.Application.Sincronizacao;
 using Financas.Application.Sincronizacao.Celular;
-using Financas.Infrastructure;
 using Financas.Mobile.Infra;
 using Financas.Mobile.ViewModels;
 using Financas.Mobile.Views;
@@ -8,20 +8,21 @@ namespace Financas.Mobile;
 
 /// <summary>
 /// Abre o banco, decide a primeira tela (Vincular sem vínculo; abas nos demais casos, inclusive desvinculado, que fica
-/// só leitura) e sincroniza ao abrir e ao voltar para o app. Nada roda em segundo plano.
+/// só leitura), agenda a sincronização em segundo plano (WorkManager) e sincroniza ao abrir e ao voltar para o app,
+/// sem bloquear a tela (só a barra mostra "Sincronizando…").
 /// </summary>
 public partial class App : Microsoft.Maui.Controls.Application
 {
-    private readonly DbInicializador _banco;
-    private readonly SincronizadorCelular _sincronizador;
+    private readonly InicializacaoCelular _inicializacao;
+    private readonly ServicoSincronizacaoCelular _servico;
     private readonly SincronizacaoViewModel _status;
     private readonly Navegacao _navegacao;
     private bool _iniciado;
 
-    public App(DbInicializador banco, SincronizadorCelular sincronizador, SincronizacaoViewModel status, Navegacao navegacao)
+    public App(InicializacaoCelular inicializacao, ServicoSincronizacaoCelular servico, SincronizacaoViewModel status, Navegacao navegacao)
     {
         InitializeComponent();
-        (_banco, _sincronizador, _status, _navegacao) = (banco, sincronizador, status, navegacao);
+        (_inicializacao, _servico, _status, _navegacao) = (inicializacao, servico, status, navegacao);
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
@@ -36,8 +37,9 @@ public partial class App : Microsoft.Maui.Controls.Application
     {
         try
         {
-            await Task.Run(_banco.InicializarAsync);
-            var estado = await Task.Run(_sincronizador.CarregarAsync);
+            // A mesma preparação do WorkManager: se ele iniciou o processo antes, já está feita (ou em andamento).
+            await _inicializacao.GarantirAsync();
+            var estado = await Task.Run(_servico.ObterEstadoAsync);
             await _status.AtualizarAsync();
             if (!estado.Vinculado)
             {
@@ -46,7 +48,8 @@ public partial class App : Microsoft.Maui.Controls.Application
             else
             {
                 await _navegacao.MostrarPrincipalAsync();
-                _ = _status.SincronizarAsync();
+                if (PoliticaSincronizacao.DeveAgendar(estado)) SegundoPlano.Agendar();
+                _ = _status.SincronizarAsync(OrigemSincronizacao.Automatica);
             }
             _iniciado = true;
         }
@@ -68,7 +71,7 @@ public partial class App : Microsoft.Maui.Controls.Application
     protected override void OnResume()
     {
         base.OnResume();
-        // Voltar ao app sincroniza de novo; chamadas sobrepostas (abrir + voltar + ⟳) viram uma só.
-        if (_iniciado && _navegacao.NaPrincipal) _ = _status.SincronizarAsync();
+        // Voltar ao app sincroniza de novo; chamadas sobrepostas (abrir + voltar + ⟳ + WorkManager) viram uma só.
+        if (_iniciado && _navegacao.NaPrincipal) _ = _status.SincronizarAsync(OrigemSincronizacao.Automatica);
     }
 }

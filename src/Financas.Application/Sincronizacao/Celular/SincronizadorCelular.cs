@@ -62,7 +62,10 @@ public sealed class SincronizadorCelular(
     private readonly object _trava = new();
     private Task<ResultadoCelular>? _emAndamento;
 
-    /// <summary>Verdadeiro do início ao fim de cada sincronização (a UI mostra "Sincronizando…"). Pode vir de qualquer thread.</summary>
+    /// <summary>
+    /// Verdadeiro do início ao fim de cada sincronização, qualquer que seja a origem (a barra de status mostra
+    /// "Sincronizando…"). Pode vir de qualquer thread.
+    /// </summary>
     public event EventHandler<bool>? SincronizandoMudou;
 
     public bool Sincronizando { get; private set; }
@@ -181,6 +184,25 @@ public sealed class SincronizadorCelular(
         // Fora da thread de quem chama (a UI): o SQLite "assíncrono" é síncrono e a primeira carga pode ser grande.
         _ = Task.Run(() => RodarAsync(tcs));
         return tcs.Task;
+    }
+
+    /// <summary>
+    /// Sincronização do WorkManager: sem vínculo, desvinculado ou sem Wi-Fi termina sem tocar na rede e devolve null;
+    /// senão, o mesmo <see cref="SincronizarAsync"/> (junta-se a uma que já esteja em andamento). Não lança.
+    /// </summary>
+    public async Task<ResultadoCelular?> SincronizarEmSegundoPlanoAsync()
+    {
+        try
+        {
+            var estado = await Task.Run(servico.ObterEstadoAsync);
+            if (!PoliticaSincronizacao.DeveSincronizarEmSegundoPlano(estado, conectividade.TemRedeLocal)) return null;
+            return await SincronizarAsync();
+        }
+        catch (Exception ex)
+        {
+            AoErro?.Invoke(ex);
+            return null;
+        }
     }
 
     private async Task RodarAsync(TaskCompletionSource<ResultadoCelular> tcs)
