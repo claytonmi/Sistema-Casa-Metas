@@ -257,6 +257,15 @@ public class LancamentosTelaTests
             var cabecalho = Descendentes(grade).OfType<System.Windows.Controls.Primitives.DataGridColumnHeader>()
                 .Single(h => h.Column == colValor);
             var textoCabecalho = Descendentes(cabecalho).OfType<TextBlock>().First(t => t.Text == "Valor");
+
+            // O cabeçalho à direita tem o mesmo visual das outras colunas (não o padrão do WPF, que parece botão).
+            var cabecalhoVencimento = Descendentes(grade).OfType<System.Windows.Controls.Primitives.DataGridColumnHeader>()
+                .Single(h => h.Column is not null && (string)h.Column.Header == "Vencimento");
+            var textoVencimento = Descendentes(cabecalhoVencimento).OfType<TextBlock>().First(t => t.Text == "Vencimento");
+            Assert.Same(cabecalhoVencimento.Template, cabecalho.Template);
+            Assert.Equal(cabecalhoVencimento.Background, cabecalho.Background);
+            Assert.Equal(textoVencimento.FontWeight, textoCabecalho.FontWeight);
+            Assert.Equal(textoVencimento.FontSize, textoCabecalho.FontSize);
             // Depois de cada recarga as linhas são recriadas: espera a do Notebook estar desenhada.
             DataGridRow? Linha(string descricao) => Descendentes(grade).OfType<DataGridRow>()
                 .SingleOrDefault(r => r.Item is LancamentoItem i && i.Descricao == descricao && r.IsLoaded);

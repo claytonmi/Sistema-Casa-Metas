@@ -16,8 +16,9 @@
             <Setter Property="Padding" Value="6" />
             <Setter Property="Margin" Value="0,0,2,0" />
         </Style>
-        <!-- Valores alinhados à direita: cabeçalho e células iguais, com folga antes da próxima coluna. -->
-        <Style x:Key="CabecalhoDireita" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+        <!-- Valores alinhados à direita: cabeçalho e células iguais, com folga antes da próxima coluna.
+             Baseado no estilo de cabeçalho do WPF-UI (o mesmo das outras colunas), não no padrão do WPF, que parece um botão. -->
+        <Style x:Key="CabecalhoDireita" TargetType="DataGridColumnHeader" BasedOn="{StaticResource DefaultDataGridColumnHeaderStyle}">
             <Setter Property="HorizontalContentAlignment" Value="Right" />
             <!-- Mesma folga da célula (TextoValor): o texto do cabeçalho termina onde termina o valor. -->
             <Setter Property="ContentTemplate">
