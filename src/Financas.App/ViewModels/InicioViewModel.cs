@@ -104,6 +104,7 @@ public partial class InicioViewModel : ObservableObject
             catch (Exception ex)
             {
                 Debug.WriteLine($"Falha ao carregar gráfico {p.TipoGrafico}: {ex}");
+                RegistroErros.Gravar(ex);
                 cards.Add(GraficoViewModelFactory.Falha(p.TipoGrafico, p.Tamanho));
             }
             if (versao != _versaoCarga) return;

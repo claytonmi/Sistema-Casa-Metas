@@ -12,9 +12,19 @@ namespace Financas.App.Infra;
 
 public sealed class Dialogos(IContentDialogService servico) : IDialogos
 {
+    // Um único diálogo por vez: um segundo ShowAsync sobre um ContentDialog aberto falha ou trava.
+    private readonly SemaphoreSlim _guarda = new(1, 1);
+
+    private async Task<ContentDialogResult> ExibirAsync(SimpleContentDialogCreateOptions opcoes)
+    {
+        await _guarda.WaitAsync();
+        try { return await servico.ShowSimpleDialogAsync(opcoes); }
+        finally { _guarda.Release(); }
+    }
+
     public async Task<bool> ConfirmarAsync(string titulo, string msg)
     {
-        var r = await servico.ShowSimpleDialogAsync(new SimpleContentDialogCreateOptions
+        var r = await ExibirAsync(new SimpleContentDialogCreateOptions
         {
             Title = titulo,
             Content = msg,
@@ -26,12 +36,27 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
 
     public async Task MostrarErroAsync(string msg)
     {
-        await servico.ShowSimpleDialogAsync(new SimpleContentDialogCreateOptions
+        // Se já há um diálogo aberto (possivelmente o que originou o erro), esperar por ele travaria:
+        // cai para uma MessageBox modal da janela principal.
+        if (!await _guarda.WaitAsync(0))
         {
-            Title = "Erro",
-            Content = msg,
-            CloseButtonText = "Fechar",
-        });
+            var dono = System.Windows.Application.Current?.MainWindow;
+            if (dono is not null)
+                System.Windows.MessageBox.Show(dono, msg, "Finanças", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            else
+                System.Windows.MessageBox.Show(msg, "Finanças", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            return;
+        }
+        try
+        {
+            await servico.ShowSimpleDialogAsync(new SimpleContentDialogCreateOptions
+            {
+                Title = "Erro",
+                Content = msg,
+                CloseButtonText = "Fechar",
+            });
+        }
+        finally { _guarda.Release(); }
     }
 
     public async Task<EscopoAlteracao?> PerguntarEscopoAsync()
@@ -60,7 +85,9 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
         Adicionar("Todos", EscopoAlteracao.Todos);
         dialogo.Content = painel;
 
-        await servico.ShowAsync(dialogo, CancellationToken.None);
+        await _guarda.WaitAsync();
+        try { await servico.ShowAsync(dialogo, CancellationToken.None); }
+        finally { _guarda.Release(); }
         return escolhido;
     }
 
@@ -96,7 +123,7 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
         painel.Children.Add(new System.Windows.Controls.TextBlock { Text = msg, TextWrapping = TextWrapping.Wrap });
         painel.Children.Add(seletor);
 
-        var r = await servico.ShowSimpleDialogAsync(new SimpleContentDialogCreateOptions
+        var r = await ExibirAsync(new SimpleContentDialogCreateOptions
         {
             Title = titulo,
             Content = painel,
@@ -115,7 +142,9 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
         var salvo = false;
         var dialogo = new ContentDialog(servico.GetDialogHostEx()) { Title = titulo, Content = conteudo, IsFooterVisible = false };
         assinar((_, ok) => { salvo = ok; dialogo.Hide(); });
-        await servico.ShowAsync(dialogo, CancellationToken.None);
+        await _guarda.WaitAsync();
+        try { await servico.ShowAsync(dialogo, CancellationToken.None); }
+        finally { _guarda.Release(); }
         return salvo;
     }
 }

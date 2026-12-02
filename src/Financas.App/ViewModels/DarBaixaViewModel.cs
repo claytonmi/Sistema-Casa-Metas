@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Financas.App.Infra;
 using Financas.Application;
 using Financas.Application.Formatacao;
 using Financas.Application.Lancamentos;
@@ -66,6 +67,11 @@ public partial class DarBaixaViewModel(LancamentoService servico, IRelogio relog
         catch (RegraNegocioException ex)
         {
             MensagemErro = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            RegistroErros.Gravar(ex);
+            MensagemErro = $"Não foi possível salvar: {ex.Message}";
         }
         finally
         {

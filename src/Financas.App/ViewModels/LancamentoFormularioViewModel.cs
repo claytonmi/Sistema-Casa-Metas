@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Financas.App.Infra;
 using Financas.Application;
 using Financas.Application.Categorias;
 using Financas.Application.Formatacao;
@@ -223,6 +224,11 @@ public partial class LancamentoFormularioViewModel(
         catch (RegraNegocioException ex)
         {
             MensagemErro = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            RegistroErros.Gravar(ex);
+            MensagemErro = $"Não foi possível salvar: {ex.Message}";
         }
         finally
         {

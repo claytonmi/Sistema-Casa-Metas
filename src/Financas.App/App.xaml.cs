@@ -34,6 +34,15 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Tratadores globais primeiro: valem também para falhas durante a inicialização.
+        DispatcherUnhandledException += AoFalharSemTratamento;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            RegistroErros.Gravar(args.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            RegistroErros.Gravar(args.Exception);
+            args.SetObserved();
+        };
         try
         {
             // 1. Cultura pt-BR
@@ -52,8 +61,6 @@ public partial class App : System.Windows.Application
                 .Build();
             await _host.StartAsync();
 
-            DispatcherUnhandledException += AoFalharSemTratamento;
-
             // 3. Banco (em falha, avisa e encerra sem tocar no arquivo)
             try
             {
@@ -61,6 +68,7 @@ public partial class App : System.Windows.Application
             }
             catch (FalhaBancoException ex)
             {
+                RegistroErros.Gravar(ex);
                 MessageBox.Show(
                     $"{ex.Message}\n\nCaminho: {ex.Caminho}\n\nDetalhe: {ex.InnerException?.Message}",
                     "Finanças - falha no banco de dados", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -85,7 +93,10 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Finanças - erro ao iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
+            RegistroErros.Gravar(ex);
+            MessageBox.Show(
+                $"{ex.Message}\n\nBanco de dados: {CaminhoPadraoBanco()}\nDetalhes gravados na pasta \"logs\", ao lado do banco.",
+                "Finanças - erro ao iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
@@ -129,6 +140,7 @@ public partial class App : System.Windows.Application
     private async void AoFalharSemTratamento(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
+        if (e.Exception is not RegraNegocioException) RegistroErros.Gravar(e.Exception);
         var msg = e.Exception is RegraNegocioException
             ? e.Exception.Message
             : $"Ocorreu um erro inesperado: {e.Exception.Message}";
@@ -142,11 +154,12 @@ public partial class App : System.Windows.Application
         }
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         if (_host is not null)
         {
-            await _host.StopAsync();
+            try { _host.StopAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult(); }
+            catch (Exception ex) { RegistroErros.Gravar(ex); }
             _host.Dispose();
         }
         base.OnExit(e);

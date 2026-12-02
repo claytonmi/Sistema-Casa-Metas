@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Financas.App.Infra;
 using Financas.App.ViewModels.Graficos;
 using Financas.Application.Painel;
 using Financas.Domain;
@@ -21,6 +22,9 @@ public partial class PersonalizarPainelViewModel(PainelService painel) : Observa
 {
     /// <summary>true = alterações gravadas; false = cancelado.</summary>
     public event EventHandler<bool>? Concluido;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TemMensagemErro))] private string? _mensagemErro;
+    public bool TemMensagemErro => MensagemErro is not null;
 
     public string Titulo => "Personalizar painel";
     public ObservableCollection<PainelItemViewModel> Itens { get; } = [];
@@ -56,20 +60,28 @@ public partial class PersonalizarPainelViewModel(PainelService painel) : Observa
     }
 
     [RelayCommand]
-    private async Task SalvarAsync()
+    private Task SalvarAsync() => ExecutarAsync(() => painel.SalvarAsync(Itens.Select(i => new PainelGrafico
     {
-        await painel.SalvarAsync(Itens.Select(i => new PainelGrafico
-        {
-            TipoGrafico = i.Tipo, Visivel = i.Visivel, Tamanho = i.Tamanho,
-        }));
-        Concluido?.Invoke(this, true);
-    }
+        TipoGrafico = i.Tipo, Visivel = i.Visivel, Tamanho = i.Tamanho,
+    })));
 
     [RelayCommand]
-    private async Task RestaurarPadraoAsync()
+    private Task RestaurarPadraoAsync() => ExecutarAsync(painel.RestaurarPadraoAsync);
+
+    /// <summary>Grava e fecha; qualquer falha vira mensagem no próprio diálogo (nunca um segundo diálogo por cima).</summary>
+    private async Task ExecutarAsync(Func<Task> gravar)
     {
-        await painel.RestaurarPadraoAsync();
-        Concluido?.Invoke(this, true);
+        MensagemErro = null;
+        try
+        {
+            await gravar();
+            Concluido?.Invoke(this, true);
+        }
+        catch (Exception ex)
+        {
+            RegistroErros.Gravar(ex);
+            MensagemErro = $"Não foi possível salvar: {ex.Message}";
+        }
     }
 
     [RelayCommand]

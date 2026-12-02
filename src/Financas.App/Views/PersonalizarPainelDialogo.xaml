@@ -3,6 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Width="560">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+    </UserControl.Resources>
     <StackPanel>
         <TextBlock Text="Marque os gráficos que quer ver, escolha o tamanho e ajuste a ordem com as setas."
                    TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,12" />
@@ -29,6 +32,9 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+
+        <TextBlock Text="{Binding MensagemErro}" Foreground="#D13438" TextWrapping="Wrap" Margin="0,12,0,0"
+                   Visibility="{Binding TemMensagemErro, Converter={StaticResource BoolVis}}" />
 
         <Grid Margin="0,16,0,0">
             <ui:Button Content="Restaurar padrão" HorizontalAlignment="Left" Command="{Binding RestaurarPadraoCommand}" />
