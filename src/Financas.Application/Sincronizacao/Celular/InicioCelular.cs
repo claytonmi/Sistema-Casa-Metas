@@ -72,20 +72,10 @@ public static class InicioCelular
     /// <summary>
     /// Painel salvo no aparelho (tabela local PainelGrafico, que não sincroniza) mesclado com o catálogo desta versão:
     /// segue a ordem salva; tipos que esta versão não conhece e repetidos são ignorados; tipos do catálogo que faltam
-    /// (gráficos novos de uma versão mais nova do app) entram no fim, visíveis.
+    /// (gráficos novos de uma versão mais nova do app) entram no fim, visíveis. Mesma regra do PC (<see cref="PainelPadrao.Mesclar"/>).
     /// </summary>
-    public static IReadOnlyList<ItemPainelCelular> Mesclar(IEnumerable<PainelGrafico> salvos)
-    {
-        var lista = new List<ItemPainelCelular>();
-        foreach (var p in salvos.OrderBy(p => p.Ordem))
-        {
-            if (!Enum.IsDefined(p.TipoGrafico) || lista.Any(i => i.Tipo == p.TipoGrafico)) continue;
-            lista.Add(new ItemPainelCelular(p.TipoGrafico, p.Visivel, p.Tamanho));
-        }
-        foreach (var t in Enum.GetValues<TipoGrafico>().Where(t => lista.All(i => i.Tipo != t)))
-            lista.Add(new ItemPainelCelular(t, true, TamanhoGrafico.Metade));
-        return lista;
-    }
+    public static IReadOnlyList<ItemPainelCelular> Mesclar(IEnumerable<PainelGrafico> salvos) =>
+        PainelPadrao.Mesclar(salvos).Select(p => new ItemPainelCelular(p.TipoGrafico, p.Visivel, p.Tamanho)).ToList();
 
     /// <summary>Linhas a gravar (a ordem é a posição; o tamanho salvo é mantido, mesmo ignorado no celular).</summary>
     public static IReadOnlyList<PainelGrafico> ParaSalvar(IEnumerable<ItemPainelCelular> itens) =>

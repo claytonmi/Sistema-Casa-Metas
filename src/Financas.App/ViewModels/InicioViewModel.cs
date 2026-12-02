@@ -107,7 +107,8 @@ public partial class InicioViewModel : ObservableObject
         var resumo = await _resumo.DoMesAsync(ano, mes);
         var celulares = await MontarTextoCelularesAsync();
         var alertas = await _resumo.AlertasAsync();
-        var preferencias = (await _painel.ObterAsync()).Where(p => p.Visivel).ToList();
+        // Mesclado com o catálogo: gráfico novo de uma versão mais nova aparece no fim, visível, num painel já salvo.
+        var preferencias = PainelPadrao.Mesclar(await _painel.ObterAsync()).Where(p => p.Visivel).ToList();
         var cards = new List<GraficoCardViewModel>();
         foreach (var p in preferencias)
         {

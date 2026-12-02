@@ -37,12 +37,10 @@ public partial class PersonalizarPainelViewModel(PainelService painel) : Observa
 
     public async Task CarregarAsync()
     {
-        var atuais = await painel.ObterAsync();
+        // Catálogo sempre completo e igual ao que o Início mostra: o que falta no banco entra no fim, visível.
+        var atuais = PainelPadrao.Mesclar(await painel.ObterAsync());
         Itens.Clear();
         foreach (var p in atuais) Itens.Add(new PainelItemViewModel(p.TipoGrafico, p.Visivel, p.Tamanho));
-        // Catálogo sempre completo, mesmo que falte algo no banco.
-        foreach (var t in Enum.GetValues<TipoGrafico>().Where(t => Itens.All(i => i.Tipo != t)))
-            Itens.Add(new PainelItemViewModel(t, false, TamanhoGrafico.Metade));
     }
 
     [RelayCommand]

@@ -21,9 +21,9 @@ public class BancoTests
         Assert.Equal(4, categorias.Count(c => c.Tipo == TipoLancamento.Recebimento));
 
         var painel = await uow.Painel.TodosAsync();
-        Assert.Equal(7, painel.Count);
+        Assert.Equal(8, painel.Count);
         Assert.Equal(
-            new[] { TipoGrafico.DespesasPorCategoria, TipoGrafico.RecebidoXGasto },
+            new[] { TipoGrafico.DespesasPorCategoria, TipoGrafico.RecebidoXGasto, TipoGrafico.RecebimentosXDespesas },
             painel.Where(p => p.Visivel).Select(p => p.TipoGrafico).OrderBy(t => t).ToArray());
     }
 
@@ -35,7 +35,7 @@ public class BancoTests
 
         await using var uow = await banco.Fabrica.CriarAsync();
         Assert.Equal(13, (await uow.Categorias.TodasAsync()).Count);
-        Assert.Equal(7, (await uow.Painel.TodosAsync()).Count);
+        Assert.Equal(8, (await uow.Painel.TodosAsync()).Count);
     }
 
     /// <summary>
@@ -146,7 +146,7 @@ public class BancoTests
         await new DbInicializador(banco.Caminho, PapelBanco.Pc).InicializarAsync();
 
         await using var uow2 = await banco.Fabrica.CriarAsync();
-        Assert.Equal(7, (await uow2.Painel.TodosAsync()).Count);
+        Assert.Equal(8, (await uow2.Painel.TodosAsync()).Count);
         Assert.Equal(13, (await uow2.Categorias.TodasAsync()).Count);
     }
 

@@ -9,6 +9,9 @@ public class GraficosService(IUnitOfWorkFactory fabrica)
 {
     private const string CorFixos = "#3B82F6";
     private const string CorVariaveis = "#F59E0B";
+    // Mesmos tons dos cartões do Início (recebido verde, gasto vermelho).
+    private const string CorRecebimentos = "#2E9E5B";
+    private const string CorDespesas = "#D13438";
 
     public async Task<List<Fatia>> PorCategoriaAsync(int ano, int mes, TipoLancamento tipo)
     {
@@ -61,6 +64,19 @@ public class GraficosService(IUnitOfWorkFactory fabrica)
         var itens = await CarregarMesAsync(ano, mes);
         return (ResumoService.Totalizar(itens, TipoLancamento.Recebimento),
                 ResumoService.Totalizar(itens, TipoLancamento.Despesa));
+    }
+
+    /// <summary>
+    /// Totais REALIZADOS do mês (lançamentos pagos, pelo valor pago): os mesmos números dos cartões Recebimentos/Despesas
+    /// do Início e da última coluna do "Recebido x Gasto". Ambos zero = lista vazia (estado vazio do gráfico).
+    /// </summary>
+    public async Task<List<Fatia>> RecebimentosXDespesasAsync(int ano, int mes)
+    {
+        var itens = await CarregarMesAsync(ano, mes);
+        var rec = ResumoService.Totalizar(itens, TipoLancamento.Recebimento).Realizado;
+        var desp = ResumoService.Totalizar(itens, TipoLancamento.Despesa).Realizado;
+        if (rec == 0 && desp == 0) return [];
+        return [new Fatia("Recebimentos", rec, CorRecebimentos), new Fatia("Despesas", desp, CorDespesas)];
     }
 
     public async Task<List<Fatia>> FixosXVariaveisAsync(int ano, int mes)

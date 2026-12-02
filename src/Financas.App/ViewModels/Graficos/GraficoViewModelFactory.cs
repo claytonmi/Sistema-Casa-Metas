@@ -31,6 +31,7 @@ public sealed class GraficoViewModelFactory(GraficosService servico)
         TipoGrafico.PrevistoXRealizado => "Previsto x Realizado",
         TipoGrafico.FixosXVariaveis => "Fixos x Variáveis",
         TipoGrafico.MaioresDespesas => "Maiores despesas do mês",
+        TipoGrafico.RecebimentosXDespesas => "Recebimentos x Despesas",
         _ => tipo.ToString(),
     };
 
@@ -44,6 +45,8 @@ public sealed class GraficoViewModelFactory(GraficosService servico)
                 return Rosca(tipo, tamanho, await servico.PorCategoriaAsync(ano, mes, TipoLancamento.Recebimento));
             case TipoGrafico.FixosXVariaveis:
                 return Rosca(tipo, tamanho, await servico.FixosXVariaveisAsync(ano, mes));
+            case TipoGrafico.RecebimentosXDespesas:
+                return Rosca(tipo, tamanho, await servico.RecebimentosXDespesasAsync(ano, mes));
             case TipoGrafico.RecebidoXGasto:
                 return RecebidoXGasto(tamanho, await servico.RecebidoXGastoAsync(ano, mes));
             case TipoGrafico.EvolucaoSaldo:

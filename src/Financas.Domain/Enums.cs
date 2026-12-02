@@ -14,7 +14,9 @@ public enum TipoGrafico
     EvolucaoSaldo,
     PrevistoXRealizado,
     FixosXVariaveis,
-    MaioresDespesas
+    MaioresDespesas,
+    // Novos tipos sempre no fim (o banco guarda o nome; mesmo assim não renumerar).
+    RecebimentosXDespesas
 }
 
 public enum TamanhoGrafico { Metade, Inteiro }

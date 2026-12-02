@@ -75,8 +75,31 @@ public class GraficosServiceTests : PainelTestesBase
     }
 
     [Fact]
+    public async Task RecebimentosXDespesas_TotaisRealizadosDoMes_IguaisAoResumoEAoRecebidoXGasto()
+    {
+        var f = await Graficos.RecebimentosXDespesasAsync(2026, 12);
+        Assert.Equal(["Recebimentos", "Despesas"], f.Select(x => x.Rotulo));
+        // Só pagos, pelo valor pago (Mercado 400 pago por 432,90); pendentes (Freela, Luz, Internet) ficam de fora.
+        Assert.Equal([6000m, 2232.90m], f.Select(x => x.Valor));
+        Assert.Equal(["#2E9E5B", "#D13438"], f.Select(x => x.Cor));
+
+        var resumo = await Resumo.DoMesAsync(2026, 12);
+        Assert.Equal([resumo.Recebimentos.Realizado, resumo.Despesas.Realizado], f.Select(x => x.Valor));
+        var ultimo = (await Graficos.RecebidoXGastoAsync(2026, 12))[^1];
+        Assert.Equal([ultimo.Recebido, ultimo.Gasto], f.Select(x => x.Valor));
+    }
+
+    [Fact]
+    public async Task RecebimentosXDespesas_SoPendentes_RetornaVazio()
+    {
+        // Novembro só tem a "Parcela" pendente: nada realizado.
+        Assert.Empty(await Graficos.RecebimentosXDespesasAsync(2026, 11));
+    }
+
+    [Fact]
     public async Task MesSemDados_RetornaVazio()
     {
+        Assert.Empty(await Graficos.RecebimentosXDespesasAsync(2030, 1));
         Assert.Empty(await Graficos.PorCategoriaAsync(2030, 1, TipoLancamento.Despesa));
         Assert.Empty(await Graficos.MaioresDespesasAsync(2030, 1));
         Assert.Empty(await Graficos.FixosXVariaveisAsync(2030, 1));
