@@ -77,6 +77,11 @@ public partial class ConfiguracoesViewModel : ObservableObject
         var destino = _dialogos.EscolherArquivoParaSalvar(
             "Fazer backup", $"financas-backup-{DateTime.Today:yyyyMMdd}.db", "Banco SQLite (*.db)|*.db");
         if (destino is null) return;
+        if (string.Equals(Path.GetFullPath(destino), Path.GetFullPath(CaminhoBanco), StringComparison.OrdinalIgnoreCase))
+        {
+            await _dialogos.MostrarErroAsync("Escolha outro arquivo: este é o banco em uso.");
+            return;
+        }
         try
         {
             await Task.Run(() => File.Copy(CaminhoBanco, destino, overwrite: true));

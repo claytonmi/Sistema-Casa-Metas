@@ -75,6 +75,10 @@ public partial class LancamentosViewModel : ObservableObject
     [ObservableProperty] private int _categoriaFiltro;
     [ObservableProperty] private string _busca = "";
 
+    /// <summary>Mensagem informativa da última ação (ex.: pagos mantidos na exclusão em lote).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TemAviso))] private string? _aviso;
+    public bool TemAviso => Aviso is not null;
+
     [ObservableProperty] private int _quantidade;
     [ObservableProperty] private decimal _totalRecebimentos;
     [ObservableProperty] private decimal _totalDespesas;
@@ -222,6 +226,8 @@ public partial class LancamentosViewModel : ObservableObject
 
         await _edicao.ExcluirAsync(item.Id, escopo);
         await CarregarAsync();
+        // Os escopos em lote nunca removem lançamentos pagos: avisa quando o item clicado era um deles.
+        if (item.Pago && escopo != EscopoAlteracao.SoEste) Aviso = "Lançamentos já pagos foram mantidos.";
     });
 
     [RelayCommand]
@@ -260,6 +266,7 @@ public partial class LancamentosViewModel : ObservableObject
     /// <summary>Erros de regra de negócio viram diálogo; a lista é recarregada porque o estado pode ter mudado.</summary>
     private async Task ExecutarAsync(Func<Task> acao)
     {
+        Aviso = null;
         try
         {
             await acao();

@@ -49,6 +49,9 @@
             <TextBlock Text="Todas as contas vencidas (de qualquer mês)" FontWeight="SemiBold" Foreground="#D13438"
                        Margin="16,0,0,0" VerticalAlignment="Center"
                        Visibility="{Binding EhVencidos, Converter={StaticResource BoolVis}}" />
+            <TextBlock Text="{Binding Aviso}" Foreground="#C77700" FontWeight="SemiBold"
+                       Margin="16,0,0,0" VerticalAlignment="Center"
+                       Visibility="{Binding TemAviso, Converter={StaticResource BoolVis}}" />
             <TextBlock Text="Contas que vencem nos próximos 7 dias" FontWeight="SemiBold" Foreground="#C77700"
                        Margin="16,0,0,0" VerticalAlignment="Center"
                        Visibility="{Binding EhAVencer, Converter={StaticResource BoolVis}}" />
