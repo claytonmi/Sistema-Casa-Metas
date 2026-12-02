@@ -23,6 +23,9 @@ public partial class UsuarioSeletorViewModel(
         {
             await atual.CarregarAsync();
             var ativos = await usuarios.TodosAsync(false);
+            // Zera antes de limpar e reatribui depois: assim o PropertyChanged sempre dispara e o ComboBox,
+            // que perde o SelectedValue quando os itens saem, volta a selecionar o usuário atual.
+            Selecionado = Guid.Empty;
             Usuarios.Clear();
             foreach (var u in ativos) Usuarios.Add(new Opcao<Guid>(u.Id, u.Nome));
             Selecionado = atual.UsuarioId;
@@ -32,7 +35,7 @@ public partial class UsuarioSeletorViewModel(
 
     partial void OnSelecionadoChanged(Guid value)
     {
-        if (_carregando || value == Guid.Empty) return;
+        if (_carregando || value == Guid.Empty || value == atual.UsuarioId) return;
         _ = DefinirAsync(value);
     }
 
