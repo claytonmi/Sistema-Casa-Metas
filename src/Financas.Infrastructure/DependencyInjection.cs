@@ -1,4 +1,5 @@
 using Financas.Application.Abstracoes;
+using Financas.Application.Sincronizacao;
 using Financas.Domain;
 using Financas.Infrastructure.Sincronizacao;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,7 @@ public static class DependencyInjection
             .UseSqlite(FinancasDbContext.StringConexao(caminhoBanco))
             .AddInterceptors(sp.GetRequiredService<CarimboSincronizacaoInterceptor>()));
         services.AddSingleton<IUnitOfWorkFactory, UnitOfWorkFactory>();
+        services.AddSingleton<IArquivoEpoca>(new ArquivoEpoca(caminhoBanco));
         return services;
     }
 }

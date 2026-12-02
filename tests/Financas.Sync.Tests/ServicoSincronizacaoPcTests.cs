@@ -16,7 +16,7 @@ public class ServicoSincronizacaoPcTests
     /// <summary>O relógio do banco de teste marca 2026-12-01 12:00 UTC; o celular grava um pouco depois.</summary>
     private static readonly DateTime AgoraCelular = new(2026, 12, 1, 12, 30, 0, DateTimeKind.Utc);
 
-    private static ServicoSincronizacaoPc Servico(BancoTeste banco) => new(banco.Fabrica, banco.Relogio);
+    private static ServicoSincronizacaoPc Servico(BancoTeste banco) => new(banco.Fabrica, banco.Relogio, new ArquivoEpoca(banco.Caminho));
 
     private static async Task<Guid> DispositivoAsync(BancoTeste banco, bool revogado = false)
     {
@@ -459,36 +459,138 @@ public class ServicoSincronizacaoPcTests
         Assert.Equal(ocorrencias.Count, (await uow2.Lancamentos.DaRecorrenciaAsync(rec.Id)).Count);
     }
 
+    private static (Guid? Epoca, long Cursor) LerArquivo(BancoTeste banco) => new ArquivoEpoca(banco.Caminho).Ler();
+
+    private static Task ReinicializarAsync(BancoTeste banco) =>
+        new DbInicializador(banco.Caminho, PapelBanco.Pc, banco.Relogio).InicializarAsync();
+
+    [Fact]
+    public async Task EpocaBanco_ReabrirSemMudanca_MantemEpoca()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var e1 = await EpocaAsync(banco);
+        Assert.NotEqual(Guid.Empty, e1);
+        Assert.Equal(e1, LerArquivo(banco).Epoca);
+
+        await ReinicializarAsync(banco);
+        Assert.Equal(e1, await EpocaAsync(banco));
+    }
+
     [Fact]
     public async Task EpocaBanco_BancoRestauradoDeBackup_GeraNovaEpoca()
     {
         await using var banco = await BancoTeste.CriarAsync();
-        var arquivo = banco.Caminho + ".epoca";
+        var disp = await DispositivoAsync(banco);
+        var (cat, usu) = await BasicosAsync(banco);
         var e1 = await EpocaAsync(banco);
-        Assert.NotEqual(Guid.Empty, e1);
-        Assert.Equal(e1, Guid.Parse(File.ReadAllText(arquivo).Trim()));
-
-        // Reabrir sem mudanças mantém a época.
-        await new DbInicializador(banco.Caminho, PapelBanco.Pc, banco.Relogio).InicializarAsync();
-        Assert.Equal(e1, await EpocaAsync(banco));
-
         var backup = Path.Combine(banco.Pasta, "backup.db");
         File.Copy(banco.Caminho, backup);
 
-        // Banco levado para outro PC (sem o arquivo ao lado): nova época.
-        File.Delete(arquivo);
-        await new DbInicializador(banco.Caminho, PapelBanco.Pc, banco.Relogio).InicializarAsync();
+        // Depois do backup o celular sincroniza: o PC grava o lançamento e entrega um cursor maior.
+        var r1 = await Servico(banco).ProcessarAsync(
+            Pedido(disp, e1, await UltimaVersaoAsync(banco), LancCelular(disp, cat, usu, new DateOnly(2026, 12, 5))));
+        Assert.Equal(e1, r1.Epoca);
+        Assert.Equal((e1, r1.NovoCursor), LerArquivo(banco));
+
+        // O backup (mesma época!) volta por cima do banco, sem nenhum outro passo.
+        File.Copy(backup, banco.Caminho, overwrite: true);
+        Assert.True(await UltimaVersaoAsync(banco) < r1.NovoCursor);
+        await ReinicializarAsync(banco);
+
         var e2 = await EpocaAsync(banco);
         Assert.NotEqual(e1, e2);
-        Assert.Equal(e2, Guid.Parse(File.ReadAllText(arquivo).Trim()));
+        Assert.Equal((e2, await UltimaVersaoAsync(banco)), LerArquivo(banco));
 
-        // Backup antigo restaurado por cima: a época do banco (e1) difere da do arquivo (e2) → nova época.
-        File.Copy(backup, banco.Caminho, overwrite: true);
-        await new DbInicializador(banco.Caminho, PapelBanco.Pc, banco.Relogio).InicializarAsync();
-        var e3 = await EpocaAsync(banco);
-        Assert.NotEqual(e1, e3);
-        Assert.NotEqual(e2, e3);
-        Assert.Equal(e3, Guid.Parse(File.ReadAllText(arquivo).Trim()));
+        // Próxima sincronização do mesmo celular: carga completa na época nova.
+        var r2 = await Servico(banco).ProcessarAsync(Pedido(disp, e1, r1.NovoCursor));
+        Assert.Equal(e2, r2.Epoca);
+        Assert.Contains(r2.Registros, x => x.Tipo == "Categoria");
+        Assert.Contains(r2.Registros, x => x.Tipo == "Usuario");
+    }
+
+    [Fact]
+    public async Task EpocaBanco_SemArquivo_TrocaDePc_GeraNovaEpoca()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var e1 = await EpocaAsync(banco);
+
+        File.Delete(banco.Caminho + ".epoca");
+        await ReinicializarAsync(banco);
+
+        var e2 = await EpocaAsync(banco);
+        Assert.NotEqual(e1, e2);
+        Assert.Equal(e2, LerArquivo(banco).Epoca);
+    }
+
+    [Fact]
+    public async Task EpocaBanco_ArquivoDeUmaLinha_ContinuaValendo()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var e1 = await EpocaAsync(banco);
+        File.WriteAllText(banco.Caminho + ".epoca", e1.ToString());
+
+        Assert.Equal((e1, 0L), LerArquivo(banco));
+        await ReinicializarAsync(banco);
+        Assert.Equal(e1, await EpocaAsync(banco));
+    }
+
+    [Fact]
+    public async Task Processar_CursorAlemDoPc_GiraEpocaEDevolveTudo()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var disp = await DispositivoAsync(banco);
+        var (cat, usu) = await BasicosAsync(banco);
+        var e1 = await EpocaAsync(banco);
+        var ultima = await UltimaVersaoAsync(banco);
+        File.WriteAllText(banco.Caminho + ".epoca", e1.ToString()); // sem a marca de cursor: só a opção (a) atua
+
+        // O celular já viu versões que o PC não tem mais (e manda uma alteração, que avança o contador).
+        var novo = LancCelular(disp, cat, usu, new DateOnly(2026, 12, 5));
+        var r = await Servico(banco).ProcessarAsync(Pedido(disp, e1, ultima + 1, novo));
+
+        var e2 = await EpocaAsync(banco);
+        Assert.NotEqual(e1, e2);
+        Assert.Equal(e2, r.Epoca);
+        Assert.Contains(r.Registros, x => x.Tipo == "Categoria");
+        Assert.Contains(r.Registros, x => x.Id == novo.Id);
+        Assert.NotNull(await LerAsync(banco, novo.Id));
+        Assert.Equal((e2, r.NovoCursor), LerArquivo(banco));
+    }
+
+    [Fact]
+    public async Task Processar_CursorIgualAoPc_NaoGiraEpoca()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var disp = await DispositivoAsync(banco);
+        var e1 = await EpocaAsync(banco);
+
+        var r = await Servico(banco).ProcessarAsync(Pedido(disp, e1, await UltimaVersaoAsync(banco)));
+
+        Assert.Equal(e1, r.Epoca);
+        Assert.Empty(r.Registros);
+        Assert.Equal((e1, r.NovoCursor), LerArquivo(banco));
+    }
+
+    [Fact]
+    public async Task Processar_CarimboComFuso_GravaInstanteUtc()
+    {
+        await using var banco = await BancoTeste.CriarAsync();
+        var disp = await DispositivoAsync(banco);
+        var (cat, usu) = await BasicosAsync(banco);
+        var dto = ConversorRegistros.ParaDto(LancCelular(disp, cat, usu, new DateOnly(2026, 12, 5))) with
+        {
+            // Como o System.Text.Json lê "2026-12-01T09:30:00-03:00": Kind = Local.
+            AlteradoEm = System.Text.Json.JsonSerializer.Deserialize<DateTime>("\"2026-12-01T09:30:00-03:00\"")
+        };
+        var p = new PedidoSync(Protocolo.Versao, disp, await EpocaAsync(banco), await UltimaVersaoAsync(banco), AgoraCelular, [dto]);
+
+        var r = await Servico(banco).ProcessarAsync(p);
+
+        var esperado = new DateTime(2026, 12, 1, 12, 30, 0, DateTimeKind.Utc);
+        Assert.Equal(esperado, (await LerAsync(banco, dto.Id))!.AlteradoEm);
+        var devolvido = Assert.Single(r.Registros).AlteradoEm;
+        Assert.Equal(DateTimeKind.Utc, devolvido.Kind);
+        Assert.Equal(esperado, devolvido);
     }
 
     [Fact]

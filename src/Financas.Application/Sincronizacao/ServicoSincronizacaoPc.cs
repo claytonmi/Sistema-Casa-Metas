@@ -18,7 +18,8 @@ public interface IAppCelularDisponivel
 /// <see cref="DecisaoMesclagem"/>, limpa ocorrências geradas que caíram fora das suas regras e devolve o que o
 /// celular ainda não tem. Tudo numa única transação.
 /// </summary>
-public class ServicoSincronizacaoPc(IUnitOfWorkFactory fabrica, IRelogio relogio, IAppCelularDisponivel? app = null)
+public class ServicoSincronizacaoPc(
+    IUnitOfWorkFactory fabrica, IRelogio relogio, IArquivoEpoca arquivoEpoca, IAppCelularDisponivel? app = null)
 {
     public const string ChaveEpoca = "Banco.Epoca";
     public const string ChaveUltimaVersao = "Sync.UltimaVersao";
@@ -38,6 +39,12 @@ public class ServicoSincronizacaoPc(IUnitOfWorkFactory fabrica, IRelogio relogio
         RespostaSync? resposta = null;
         await uow.ExecutarEmTransacaoAsync(async () =>
         {
+            // Antes de aplicar (que avança o contador): cursor do celular além do contador do PC prova que o
+            // banco voltou no tempo (backup restaurado) — nova época, e a resposta vira carga completa.
+            var epoca = await EpocaAtualAsync(uow);
+            if (p.Epoca == epoca && p.Cursor > await UltimaVersaoAsync(uow))
+                await GirarEpocaAsync(uow);
+
             uow.AplicandoRemoto = true;
             await AplicarAlteracoesAsync(uow, p.Alteracoes);
             await uow.SalvarAsync();
@@ -49,8 +56,33 @@ public class ServicoSincronizacaoPc(IUnitOfWorkFactory fabrica, IRelogio relogio
             await uow.SalvarAsync();
 
             resposta = await MontarRespostaAsync(uow, p);
+
+            // Marca, fora do banco, o maior cursor entregue (antes do commit: se ele falhar, a marca fica à frente
+            // do banco e a próxima abertura gira a época — o lado seguro).
+            var (_, cursorMaximo) = arquivoEpoca.Ler();
+            arquivoEpoca.Gravar(resposta.Epoca, Math.Max(cursorMaximo, resposta.NovoCursor));
         });
         return resposta!;
+    }
+
+    private static async Task<Guid> EpocaAtualAsync(IUnitOfWork uow) =>
+        Guid.TryParse(await uow.Configuracoes.ObterSemRastrearAsync(ChaveEpoca), out var epoca)
+            ? epoca
+            : throw new InvalidOperationException("A época do banco não foi definida.");
+
+    /// <summary>Lido sem rastrear: o interceptor altera o contador por SQL, e uma cópia rastreada ficaria velha.</summary>
+    private static async Task<long> UltimaVersaoAsync(IUnitOfWork uow)
+    {
+        var valor = await uow.Configuracoes.ObterSemRastrearAsync(ChaveUltimaVersao);
+        return valor is null ? 0 : long.Parse(valor, CultureInfo.InvariantCulture);
+    }
+
+    private async Task GirarEpocaAsync(IUnitOfWork uow)
+    {
+        var nova = Guid.NewGuid();
+        await uow.Configuracoes.DefinirAsync(ChaveEpoca, nova.ToString());
+        await uow.SalvarAsync();
+        arquivoEpoca.Gravar(nova, await UltimaVersaoAsync(uow));
     }
 
     /// <summary>Regras antes de lançamentos (chave estrangeira); categorias e usuários do celular são ignorados.</summary>
@@ -127,9 +159,7 @@ public class ServicoSincronizacaoPc(IUnitOfWorkFactory fabrica, IRelogio relogio
 
     private async Task<RespostaSync> MontarRespostaAsync(IUnitOfWork uow, PedidoSync p)
     {
-        var valor = await uow.Configuracoes.ObterAsync(ChaveEpoca);
-        if (!Guid.TryParse(valor, out var epoca))
-            throw new InvalidOperationException("A época do banco não foi definida.");
+        var epoca = await EpocaAtualAsync(uow);
 
         // Época diferente (inclusive vazia, na primeira sincronização): tudo, inclusive excluídos.
         var desde = p.Epoca == epoca ? p.Cursor : -1;
@@ -164,8 +194,7 @@ public class ServicoSincronizacaoPc(IUnitOfWorkFactory fabrica, IRelogio relogio
             .Select(ConversorRegistros.ParaDto)
             .ToList();
 
-        var ultima = await uow.Configuracoes.ObterAsync(ChaveUltimaVersao);
-        var cursor = ultima is null ? 0 : long.Parse(ultima, CultureInfo.InvariantCulture);
+        var cursor = await UltimaVersaoAsync(uow);
         var (versaoApp, token) = app?.Informar(p.DispositivoId) ?? (null, null);
         return new RespostaSync(epoca, cursor, relogio.AgoraUtc, ordenados, versaoApp, token);
     }

@@ -135,6 +135,34 @@ public class DecisaoMesclagemTests
     }
 
     [Fact]
+    public void Conversor_CarimbosSempreEmUtc()
+    {
+        var instante = new DateTime(2026, 12, 1, 12, 30, 0, DateTimeKind.Utc);
+        var l = Lanc(Guid.NewGuid(), Pend, false, Normal, 0, 0, 0, Celular);
+
+        // DTO com fuso "-03:00" (Kind = Local depois do System.Text.Json): grava o instante em UTC.
+        var comFuso = ConversorRegistros.ParaDto(l) with
+        {
+            AlteradoEm = JsonSerializer.Deserialize<DateTime>("\"2026-12-01T09:30:00-03:00\"")
+        };
+        Assert.Equal(DateTimeKind.Local, comFuso.AlteradoEm.Kind);
+        var novo = ConversorRegistros.Novo(comFuso);
+        Assert.Equal(DateTimeKind.Utc, novo.AlteradoEm.Kind);
+        Assert.Equal(instante, novo.AlteradoEm);
+
+        // Unspecified (como o SQLite devolve) já é UTC: só recebe o Kind, no AplicarEm e no ParaDto.
+        var semKind = comFuso with { AlteradoEm = DateTime.SpecifyKind(instante, DateTimeKind.Unspecified) };
+        ConversorRegistros.AplicarEm(semKind, l);
+        Assert.Equal(DateTimeKind.Utc, l.AlteradoEm.Kind);
+        Assert.Equal(instante, l.AlteradoEm);
+
+        l.AlteradoEm = DateTime.SpecifyKind(instante, DateTimeKind.Unspecified);
+        var dto = ConversorRegistros.ParaDto(l);
+        Assert.Equal(DateTimeKind.Utc, dto.AlteradoEm.Kind);
+        Assert.Equal(instante, dto.AlteradoEm);
+    }
+
+    [Fact]
     public void Conversor_RecorrenciaSemGeradoAte_AplicarPreservaGeradoAteLocal()
     {
         var r = new Recorrencia { Id = Guid.NewGuid(), Descricao = "Aluguel", Valor = 1500m, DataInicio = new DateOnly(2026, 1, 5), DiaVencimento = 5, GeradoAte = new DateOnly(2027, 1, 5) };

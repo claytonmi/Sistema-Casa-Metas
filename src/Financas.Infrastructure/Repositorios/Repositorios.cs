@@ -97,6 +97,9 @@ internal class ConfiguracaoRepository(FinancasDbContext db) : IConfiguracaoRepos
     public async Task<string?> ObterAsync(string chave) =>
         (await db.Configuracoes.FindAsync(chave))?.Valor;
 
+    public Task<string?> ObterSemRastrearAsync(string chave) =>
+        db.Configuracoes.AsNoTracking().Where(c => c.Chave == chave).Select(c => (string?)c.Valor).FirstOrDefaultAsync();
+
     public async Task DefinirAsync(string chave, string valor)
     {
         var c = await db.Configuracoes.FindAsync(chave);

@@ -78,6 +78,8 @@ public interface IPainelRepository
 public interface IConfiguracaoRepository
 {
     Task<string?> ObterAsync(string chave);
+    /// <summary>Lê direto do banco, sem rastrear (para valores que o banco altera por SQL, como Sync.UltimaVersao).</summary>
+    Task<string?> ObterSemRastrearAsync(string chave);
     Task DefinirAsync(string chave, string valor);
 }
 

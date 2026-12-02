@@ -63,7 +63,7 @@ public static class ConversorRegistros
             Usuario u => JsonSerializer.SerializeToElement(new DadosUsuario(u.Nome, u.Ativo), Opcoes),
             _ => throw new ArgumentException($"Tipo não sincronizável: {e.GetType().Name}.", nameof(e))
         };
-        return new RegistroDto(TipoDe(e), e.Id, e.Versao, e.AlteradoEm, e.AlteradoPorDispositivo,
+        return new RegistroDto(TipoDe(e), e.Id, e.Versao, ParaUtc(e.AlteradoEm), e.AlteradoPorDispositivo,
             e.Excluido, e.Gerado, e.Intencao, dados);
     }
 
@@ -149,12 +149,23 @@ public static class ConversorRegistros
         }
 
         destino.Versao = d.Versao;
-        destino.AlteradoEm = d.AlteradoEm;
+        destino.AlteradoEm = ParaUtc(d.AlteradoEm);
         destino.AlteradoPorDispositivo = d.AlteradoPorDispositivo;
         destino.Excluido = d.Excluido;
         destino.Gerado = d.Gerado;
         destino.Intencao = d.Intencao;
     }
+
+    /// <summary>
+    /// Carimbos são sempre UTC. Local (ex.: JSON com "-03:00" lido pelo System.Text.Json) é convertido;
+    /// Unspecified (como o SQLite devolve) já está em UTC e só recebe o Kind.
+    /// </summary>
+    public static DateTime ParaUtc(DateTime d) => d.Kind switch
+    {
+        DateTimeKind.Local => d.ToUniversalTime(),
+        DateTimeKind.Unspecified => DateTime.SpecifyKind(d, DateTimeKind.Utc),
+        _ => d
+    };
 
     /// <summary>Status do lançamento descrito pelo DTO.</summary>
     public static StatusLancamento StatusDe(RegistroDto d) => Ler<DadosLancamento>(d).Status;

@@ -21,7 +21,10 @@ public class VinculoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
     private string? _codigo;
     private Guid _usuarioId;
 
-    /// <summary>Disparado depois de gravar o novo dispositivo.</summary>
+    /// <summary>
+    /// Disparado depois de gravar o novo dispositivo, na thread de quem chamou <see cref="ConcluirAsync"/> — em uso
+    /// real, a do servidor HTTP, não a da interface. Assinantes de UI devem passar para o Dispatcher.
+    /// </summary>
     public event Action<Dispositivo>? Vinculado;
 
     public bool JanelaAberta

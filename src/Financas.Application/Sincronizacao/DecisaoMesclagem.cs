@@ -31,13 +31,10 @@ public static class DecisaoMesclagem
     /// <summary>(AlteradoEm, AlteradoPorDispositivo) do recebido é estritamente maior que o do local.</summary>
     public static bool MaisRecente(RegistroDto recebido, EntidadeSincronizavel local)
     {
-        var c = Utc(recebido.AlteradoEm).Ticks.CompareTo(Utc(local.AlteradoEm).Ticks);
+        var c = ConversorRegistros.ParaUtc(recebido.AlteradoEm).Ticks.CompareTo(ConversorRegistros.ParaUtc(local.AlteradoEm).Ticks);
         if (c != 0) return c > 0;
         return Nullable.Compare(recebido.AlteradoPorDispositivo, local.AlteradoPorDispositivo) > 0;
     }
-
-    /// <summary>Carimbos são UTC; valores lidos do SQLite vêm como Unspecified e já estão em UTC.</summary>
-    private static DateTime Utc(DateTime d) => d.Kind == DateTimeKind.Local ? d.ToUniversalTime() : d;
 
     private static bool AcaoExplicita(IntencaoAlteracao i) => i is IntencaoAlteracao.Estorno or IntencaoAlteracao.Exclusao;
 }
