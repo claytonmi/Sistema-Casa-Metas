@@ -100,7 +100,17 @@
                                             <VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True">
                                                 <Label Text="{Binding RotuloCentro}" FontSize="12" HorizontalTextAlignment="Center"
                                                        TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
-                                                <Label Text="{Binding ValorCentro}" FontSize="15" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+                                                <!-- Saldo verde/vermelho como nos cartões do resumo; o total fica na cor normal. -->
+                                                <Label Text="{Binding ValorCentro}" FontSize="15" FontAttributes="Bold" HorizontalTextAlignment="Center">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding CentroPositivo}" Value="True">
+                                                            <Setter Property="TextColor" Value="#2E9E5B" />
+                                                        </DataTrigger>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding CentroNegativo}" Value="True">
+                                                            <Setter Property="TextColor" Value="#D13438" />
+                                                        </DataTrigger>
+                                                    </Label.Triggers>
+                                                </Label>
                                             </VerticalStackLayout>
                                         </Grid>
                                         <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Legenda}">

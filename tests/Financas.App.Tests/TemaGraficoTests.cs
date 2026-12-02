@@ -168,4 +168,23 @@ public class TemaGraficoTests
         var poucas = GraficoViewModelFactory.Rosca(TipoGrafico.DespesasPorCategoria, TamanhoGrafico.Metade, fatias.Take(3).ToList());
         Assert.Equal(["C1", "C2", "C3"], poucas.Legenda.Select(l => l.Nome));
     }
+
+    [Fact]
+    public void Percentuais_da_legenda_somam_100_e_fatia_minuscula_aparece_como_menor_que_1()
+    {
+        // Três partes iguais: 33,33...% cada; arredondar cada uma daria 99%. Maiores restos: um ponto a mais para a primeira.
+        var iguais = GraficoViewModelFactory.Rosca(TipoGrafico.DespesasPorCategoria, TamanhoGrafico.Metade,
+            [new Fatia("A", 1m, "#111111"), new Fatia("B", 1m, "#222222"), new Fatia("C", 1m, "#333333")]);
+        Assert.Equal(["34%", "33%", "33%"], iguais.Legenda.Select(l => l.Percentual));
+
+        // 0,2% não vira "0%" (a fatia existe); o restante fecha 100.
+        var pequena = GraficoViewModelFactory.Rosca(TipoGrafico.DespesasPorCategoria, TamanhoGrafico.Metade,
+            [new Fatia("Aluguel", 998m, "#111111"), new Fatia("Café", 2m, "#222222")]);
+        Assert.Equal(["100%", "<1%"], pequena.Legenda.Select(l => l.Percentual));
+
+        // Arredondamentos que somariam 101 (16,6 + 16,6 + 66,8 → 17 + 17 + 67) também fecham 100.
+        Assert.Equal(["17%", "16%", "67%"], GraficoViewModelFactory.Percentuais([166m, 166m, 668m]));
+        Assert.All(new[] { new[] { 1m, 1m, 1m, 1m, 1m, 1m, 1m }, [5m, 7m, 13m, 29m, 46m], [1m, 333m, 333m, 333m] }, valores =>
+            Assert.Equal(100, GraficoViewModelFactory.Percentuais(valores).Sum(p => p == "<1%" ? 0 : int.Parse(p.TrimEnd('%')))));
+    }
 }

@@ -38,6 +38,8 @@ public sealed class GraficoCelular
     public IReadOnlyList<LegendaCelular> Legenda { get; }
     public string? RotuloCentro => Card.RotuloCentro;
     public string? ValorCentro => Card.ValorCentro;
+    public bool CentroPositivo => Card.CentroPositivo;
+    public bool CentroNegativo => Card.CentroNegativo;
 
     /// <summary>Altura do gráfico em si (a legenda da rosca fica abaixo, fora dele).</summary>
     public double Altura => Card.EhRosca ? 220 : 260;

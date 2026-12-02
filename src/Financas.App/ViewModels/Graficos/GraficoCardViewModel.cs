@@ -40,6 +40,10 @@ public sealed class GraficoCardViewModel : INotifyPropertyChanged
     /// <summary>Rosca: texto no centro ("Total", "Saldo") e o valor.</summary>
     public string? RotuloCentro { get; init; }
     public string? ValorCentro { get; init; }
+    /// <summary>Sinal do saldo no centro: 1 verde, -1 vermelho (como nos cartões do resumo); 0 = total, cor normal.</summary>
+    public int SinalCentro { get; init; }
+    public bool CentroPositivo => SinalCentro > 0;
+    public bool CentroNegativo => SinalCentro < 0;
 
     /// <summary>Partes que dependem do tema, montadas pela fábrica (eixos, contornos, pontos).</summary>
     internal Action<TemaGrafico>? AoAplicarTema { get; set; }

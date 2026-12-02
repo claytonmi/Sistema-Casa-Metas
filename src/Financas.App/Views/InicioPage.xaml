@@ -21,30 +21,31 @@
         <!-- Gráficos com fundo transparente (o padrão do LiveCharts é branco: no tema escuro virava um retângulo claro
              dentro do cartão); textos, grade e dica nas cores do tema, refeitas quando o tema muda (GraficoCardViewModel). -->
         <DataTemplate x:Key="ModeloRosca">
-            <!-- Rosca à esquerda com o total no centro; legenda própria à direita com valor e percentual. -->
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="200" />
-                    <ColumnDefinition Width="Auto" MaxWidth="300" />
-                </Grid.ColumnDefinitions>
-                <lvc:PieChart Background="Transparent" Series="{Binding Series}" LegendPosition="Hidden"
-                              TooltipBackgroundPaint="{Binding PincelDicaFundo}" TooltipTextPaint="{Binding PincelDicaTexto}"
-                              TooltipTextSize="13" AnimationsSpeed="00:00:00.350"
-                              infra:RolagemRepassada.Ativa="True" />
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                    <TextBlock Text="{Binding RotuloCentro}" HorizontalAlignment="Center" FontSize="12"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <TextBlock Text="{Binding ValorCentro}" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" />
-                </StackPanel>
-                <!-- Uma linha por fatia (no máximo GraficoViewModelFactory.MaximoFatias, o resto vira "Demais"): cabe no cartão. -->
-                <ItemsControl Grid.Column="1" ItemsSource="{Binding Legenda}" VerticalAlignment="Center" Margin="12,0,4,0"
-                              Grid.IsSharedSizeScope="True">
+            <!-- Rosca com o total no centro e legenda própria com valor e percentual: ao lado quando cabe inteira, embaixo
+                 quando o cartão é estreito (PainelRosca), para valor e percentual nunca serem cortados. -->
+            <infra:PainelRosca>
+                <Grid>
+                    <lvc:PieChart Background="Transparent" Series="{Binding Series}" LegendPosition="Hidden"
+                                  TooltipBackgroundPaint="{Binding PincelDicaFundo}" TooltipTextPaint="{Binding PincelDicaTexto}"
+                                  TooltipTextSize="13" AnimationsSpeed="00:00:00.350"
+                                  infra:RolagemRepassada.Ativa="True" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                        <TextBlock Text="{Binding RotuloCentro}" HorizontalAlignment="Center" FontSize="12"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <!-- Saldo verde/vermelho como no cartão "Saldo do mês"; o total fica na cor do texto. -->
+                        <TextBlock x:Name="ValorCentro" Text="{Binding ValorCentro}" HorizontalAlignment="Center" FontSize="15"
+                                   FontWeight="SemiBold" />
+                    </StackPanel>
+                </Grid>
+                <!-- Uma linha por fatia (no máximo GraficoViewModelFactory.MaximoFatias, o resto vira "Demais"). Valor e
+                     percentual com largura própria; só o nome encolhe (reticências) se o cartão for estreito demais. -->
+                <ItemsControl x:Name="LegendaRosca" ItemsSource="{Binding Legenda}" Grid.IsSharedSizeScope="True">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Grid Margin="0,3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" MaxWidth="130" SharedSizeGroup="Nome" />
+                                    <ColumnDefinition Width="*" MaxWidth="220" />
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="Valor" />
                                     <ColumnDefinition Width="Auto" SharedSizeGroup="Percentual" />
                                 </Grid.ColumnDefinitions>
@@ -60,10 +61,18 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </Grid>
+            </infra:PainelRosca>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding CentroPositivo}" Value="True">
+                    <Setter TargetName="ValorCentro" Property="Foreground" Value="#2E9E5B" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding CentroNegativo}" Value="True">
+                    <Setter TargetName="ValorCentro" Property="Foreground" Value="#D13438" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
         <DataTemplate x:Key="ModeloCartesiano">
-            <lvc:CartesianChart Background="Transparent" Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
+            <lvc:CartesianChart Height="280" Background="Transparent" Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
                                 LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}" LegendTextSize="13"
                                 TooltipBackgroundPaint="{Binding PincelDicaFundo}" TooltipTextPaint="{Binding PincelDicaTexto}"
                                 TooltipTextSize="13" AnimationsSpeed="00:00:00.350"
@@ -176,7 +185,8 @@
                                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                 <StackPanel>
                                     <TextBlock Text="{Binding Titulo}" FontWeight="SemiBold" Margin="0,0,0,8" />
-                                    <Grid Height="280">
+                                    <!-- Mínimo de 280: a rosca com a legenda embaixo (cartão estreito) cresce para caber. -->
+                                    <Grid MinHeight="280">
                                         <TextBlock Text="{Binding MensagemVazia}" Opacity="0.7" TextWrapping="Wrap" TextAlignment="Center"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                    Visibility="{Binding Vazio, Converter={StaticResource BoolVis}}" />

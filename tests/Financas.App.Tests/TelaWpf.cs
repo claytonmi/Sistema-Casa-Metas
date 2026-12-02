@@ -69,6 +69,8 @@ public static class TelaWpf
     /// recursos do WPF-UI; senão passa a usar um dicionário próprio para sempre e o ApplicationThemeManager troca o
     /// tema nele, não na Application. Aqui os recursos entram e saem a cada teste: refaz o vínculo para que a troca de
     /// tema em tela (como nas Configurações) aja sobre os recursos que a tela usa.
+    /// Depende de um detalhe interno do WPF-UI 4.3.0 (o único campo estático privado do tipo UiApplication): ao atualizar
+    /// o pacote, conferir; o Single() e o Assert abaixo falham de forma clara se ele mudar.
     /// </summary>
     private static void LigarUiApplication()
     {

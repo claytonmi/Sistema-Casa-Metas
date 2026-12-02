@@ -1,3 +1,4 @@
+using Financas.Domain;
 using Financas.Domain.Entidades;
 
 namespace Financas.Application.Painel;
@@ -8,7 +9,8 @@ public record ResumoMes(Totais Recebimentos, Totais Despesas, Totais Saldo, IRea
 
 public record Alertas(int QtdVencidas, decimal TotalVencidas, int QtdAVencer, decimal TotalAVencer);
 
-public record Fatia(string Rotulo, decimal Valor, string Cor);
+/// <param name="Tipo">Só em "Recebimentos x Despesas": de que lado a fatia entra no saldo (o rótulo é só texto).</param>
+public record Fatia(string Rotulo, decimal Valor, string Cor, TipoLancamento? Tipo = null);
 
 public record SerieMensal(DateOnly Mes, decimal Recebido, decimal Gasto);
 

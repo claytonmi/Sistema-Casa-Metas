@@ -9,11 +9,19 @@ namespace Financas.App.Infra;
 /// <summary>
 /// Cores dos gráficos a partir dos recursos do tema do WPF-UI em uso (claro ou escuro): o fundo do cartão do Início
 /// (ControlFillColorDefault sobre o fundo da janela) e os textos primário/secundário. Avisa quando o tema é trocado
-/// nas Configurações ou pelo sistema (ApplicationThemeManager.Changed).
+/// nas Configurações ou pelo sistema (ApplicationThemeManager.Changed, estático: Dispose desfaz a inscrição).
 /// </summary>
-public sealed class TemaGraficoWpf : IFonteTemaGrafico
+public sealed class TemaGraficoWpf : IFonteTemaGrafico, IDisposable
 {
-    public TemaGraficoWpf() => ApplicationThemeManager.Changed += (_, _) => Mudou?.Invoke(this, EventArgs.Empty);
+    private readonly ThemeChangedEvent _aoMudarTema;
+
+    public TemaGraficoWpf()
+    {
+        _aoMudarTema = (_, _) => Mudou?.Invoke(this, EventArgs.Empty);
+        ApplicationThemeManager.Changed += _aoMudarTema;
+    }
+
+    public void Dispose() => ApplicationThemeManager.Changed -= _aoMudarTema;
 
     public event EventHandler? Mudou;
 

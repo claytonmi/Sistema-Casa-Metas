@@ -80,7 +80,7 @@ public class InicioTemaTests
                 await lancamentos.CriarAsync(new NovoLancamento(TipoLancamento.Despesa, $"Conta {i}", 300m * (i + 1),
                     despesas[i].Id, new DateOnly(2026, 12, 10 + i), TipoRepeticao.Unico));
 
-            var fonte = new TemaGraficoWpf();
+            using var fonte = new TemaGraficoWpf(); // desinscreve do ApplicationThemeManager.Changed (estático) no fim
             var vm = new InicioViewModel(sp.GetRequiredService<ResumoService>(), sp.GetRequiredService<PainelService>(),
                 new GraficoViewModelFactory(sp.GetRequiredService<GraficosService>(), fonte), new MesNavegavel(relogio),
                 relogio, null!, new Navegacao(), () => throw new NotSupportedException(),
@@ -123,7 +123,7 @@ public class InicioTemaTests
                     $"{quando}: cartão {atras} x tema {cartao}");
                 Assert.Equal(escuro, CoresTela.Luminancia(atras) < 0.2);
                 // Total no centro da rosca e legenda legíveis.
-                var cartaoRosca = (FrameworkElement)VisualTreeHelper.GetParent(rosca);
+                var cartaoRosca = (FrameworkElement)VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(rosca)); // PainelRosca
                 var centro = Descendentes(cartaoRosca).OfType<TextBlock>().First(t => t.Text == "R$ 1.800,00");
                 CoresTela.AssertLegivel(centro, $"{quando}: total da rosca");
                 var legenda = Descendentes(cartaoRosca).OfType<TextBlock>().First(t => t.Text == despesas[0].Nome);

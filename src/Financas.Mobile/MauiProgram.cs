@@ -1,5 +1,6 @@
 using System.Globalization;
 using Financas.Application;
+using Financas.Application.Painel;
 using Financas.Application.Sincronizacao.Celular;
 using Financas.Application.Usuarios;
 using Financas.Domain;
@@ -74,7 +75,9 @@ public static class MauiProgram
         s.AddSingleton<ConsultaLancamentosCelular>();
         s.AddSingleton<LancamentosViewModel>();
         s.AddSingleton<IFonteTemaGrafico, TemaGraficoCelular>();
-        s.AddSingleton<GraficoViewModelFactory>();
+        // Dinheiro nos gráficos no mesmo formato do resto do app ("R$ 1.234,56" / "− R$ 10,00").
+        s.AddSingleton(sp => new GraficoViewModelFactory(
+            sp.GetRequiredService<GraficosService>(), sp.GetRequiredService<IFonteTemaGrafico>(), EstiloMoeda.Celular));
         s.AddSingleton<InicioViewModel>();
         s.AddTransient<PersonalizarPainelViewModel>();
         s.AddSingleton<Func<PersonalizarPainelViewModel>>(sp => sp.GetRequiredService<PersonalizarPainelViewModel>);

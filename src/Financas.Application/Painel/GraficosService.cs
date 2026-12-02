@@ -76,7 +76,11 @@ public class GraficosService(IUnitOfWorkFactory fabrica)
         var rec = ResumoService.Totalizar(itens, TipoLancamento.Recebimento).Realizado;
         var desp = ResumoService.Totalizar(itens, TipoLancamento.Despesa).Realizado;
         if (rec == 0 && desp == 0) return [];
-        return [new Fatia("Recebimentos", rec, CorRecebimentos), new Fatia("Despesas", desp, CorDespesas)];
+        return
+        [
+            new Fatia("Recebimentos", rec, CorRecebimentos, TipoLancamento.Recebimento),
+            new Fatia("Despesas", desp, CorDespesas, TipoLancamento.Despesa),
+        ];
     }
 
     public async Task<List<Fatia>> FixosXVariaveisAsync(int ano, int mes)

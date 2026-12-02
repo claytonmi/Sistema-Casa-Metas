@@ -1,5 +1,6 @@
 using System.Globalization;
 using Financas.Application.Painel;
+using Financas.Application.Sincronizacao.Celular;
 using Financas.Domain;
 using LiveChartsCore;
 using LiveChartsCore.Measure;
@@ -12,18 +13,28 @@ using LinearGradientPaint = LiveChartsCore.SkiaSharpView.Painting.LinearGradient
 
 namespace Financas.App.ViewModels.Graficos;
 
+/// <summary>Como escrever dinheiro nos gráficos: o do Windows ("C2", "-R$ 10,00") ou o do resto do app do celular.</summary>
+public enum EstiloMoeda
+{
+    Windows,
+    /// <summary>"R$ 1.234,56" / "− R$ 10,00", igual a <see cref="InicioCelular.Moeda"/>.</summary>
+    Celular,
+}
+
 /// <summary>
 /// Monta o <see cref="GraficoCardViewModel"/> de cada tipo do catálogo (spec 11.2). Código compartilhado entre Windows e
-/// celular: só usa o LiveChartsCore/SkiaSharp; as cores do tema vêm de <see cref="IFonteTemaGrafico"/>.
+/// celular: só usa o LiveChartsCore/SkiaSharp; as cores do tema vêm de <see cref="IFonteTemaGrafico"/> e o formato do
+/// dinheiro de <see cref="EstiloMoeda"/>.
 /// </summary>
 /// <remarks>
 /// Visual: colunas e barras arredondadas com leve degradê vertical/horizontal, rosca fina com fatias separadas pelo
 /// contorno na cor do cartão, total no centro e legenda com valor e percentual, linha suavizada com área em degradê até
 /// transparente, grade horizontal clara e valores do eixo abreviados ("R$ 2 mil").
 /// </remarks>
-public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaGrafico tema)
+public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaGrafico tema, EstiloMoeda moeda = EstiloMoeda.Windows)
 {
-    private static readonly CultureInfo PtBr = new("pt-BR");
+    // Cultura somente leitura: não herda personalizações do usuário no Windows (separadores, símbolo).
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     // Mesmos tons de CorValorConverter (recebido verde, gasto vermelho).
     private static readonly SKColor Verde = new(0x2E, 0x9E, 0x5B);
@@ -53,22 +64,22 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
         switch (tipo)
         {
             case TipoGrafico.DespesasPorCategoria:
-                return Rosca(tipo, tamanho, await servico.PorCategoriaAsync(ano, mes, TipoLancamento.Despesa), atual);
+                return Rosca(tipo, tamanho, await servico.PorCategoriaAsync(ano, mes, TipoLancamento.Despesa), atual, moeda);
             case TipoGrafico.RecebimentosPorCategoria:
-                return Rosca(tipo, tamanho, await servico.PorCategoriaAsync(ano, mes, TipoLancamento.Recebimento), atual);
+                return Rosca(tipo, tamanho, await servico.PorCategoriaAsync(ano, mes, TipoLancamento.Recebimento), atual, moeda);
             case TipoGrafico.FixosXVariaveis:
-                return Rosca(tipo, tamanho, await servico.FixosXVariaveisAsync(ano, mes), atual);
+                return Rosca(tipo, tamanho, await servico.FixosXVariaveisAsync(ano, mes), atual, moeda);
             case TipoGrafico.RecebimentosXDespesas:
-                return Rosca(tipo, tamanho, await servico.RecebimentosXDespesasAsync(ano, mes), atual);
+                return Rosca(tipo, tamanho, await servico.RecebimentosXDespesasAsync(ano, mes), atual, moeda);
             case TipoGrafico.RecebidoXGasto:
-                return RecebidoXGasto(tamanho, await servico.RecebidoXGastoAsync(ano, mes), atual);
+                return RecebidoXGasto(tamanho, await servico.RecebidoXGastoAsync(ano, mes), atual, moeda);
             case TipoGrafico.EvolucaoSaldo:
-                return Evolucao(tamanho, await servico.EvolucaoSaldoAsync(ano, mes), atual);
+                return Evolucao(tamanho, await servico.EvolucaoSaldoAsync(ano, mes), atual, moeda);
             case TipoGrafico.PrevistoXRealizado:
                 var (rec, desp) = await servico.PrevistoXRealizadoAsync(ano, mes);
-                return PrevistoXRealizado(tamanho, rec, desp, atual);
+                return PrevistoXRealizado(tamanho, rec, desp, atual, moeda);
             case TipoGrafico.MaioresDespesas:
-                return Maiores(tamanho, await servico.MaioresDespesasAsync(ano, mes), atual);
+                return Maiores(tamanho, await servico.MaioresDespesasAsync(ano, mes), atual, moeda);
             default:
                 throw new ArgumentOutOfRangeException(nameof(tipo), tipo, null);
         }
@@ -84,15 +95,15 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
     // ---- Rosca ----
 
     internal static GraficoCardViewModel Rosca(TipoGrafico tipo, TamanhoGrafico tamanho, IReadOnlyList<Fatia> fatias,
-        TemaGrafico? tema = null)
+        TemaGrafico? tema = null, EstiloMoeda moeda = EstiloMoeda.Windows)
     {
         var positivas = Agrupar(fatias.Where(f => f.Valor > 0).ToList());
         var total = positivas.Sum(f => f.Valor);
-        double Parte(Fatia f) => total == 0 ? 0 : (double)(f.Valor / total);
+        var percentuais = Percentuais(positivas.Select(f => f.Valor).ToList());
 
-        var series = positivas.Select(f =>
+        var series = positivas.Select((f, i) =>
         {
-            var parte = Parte(f);
+            var percentual = percentuais[i];
             var cor = Cor(f.Cor);
             return new PieSeries<double>
             {
@@ -103,14 +114,15 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
                 CornerRadius = positivas.Count > 1 ? 3 : 0, // fatia única: anel inteiro, sem emenda
                 HoverPushout = 6,
                 Fill = DegradeFatia(cor),
-                ToolTipLabelFormatter = p => $"{f.Rotulo}: {Moeda(p.Coordinate.PrimaryValue)} ({Percentual(parte)})",
+                ToolTipLabelFormatter = p => $"{f.Rotulo}: {Moeda(p.Coordinate.PrimaryValue, moeda)} ({percentual})",
             };
         }).ToArray();
 
-        // Recebimentos x Despesas: o centro mostra o saldo (recebido menos gasto); nas demais, o total.
+        // Recebimentos x Despesas: o centro mostra o saldo (recebido menos gasto, pelo tipo de cada fatia e não pelo
+        // texto do rótulo); nas demais, o total.
         var ehSaldo = tipo == TipoGrafico.RecebimentosXDespesas;
         var centro = ehSaldo
-            ? positivas.Sum(f => f.Rotulo == "Despesas" ? -f.Valor : f.Valor)
+            ? positivas.Sum(f => f.Tipo == TipoLancamento.Despesa ? -f.Valor : f.Valor)
             : total;
 
         var card = new GraficoCardViewModel
@@ -118,10 +130,12 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
             Tipo = tipo, Titulo = Titulo(tipo), Tamanho = tamanho, EhRosca = true,
             Vazio = positivas.Count == 0,
             Series = series,
-            Legenda = positivas.Select(f => new ItemLegenda(f.Rotulo, CorHex(Cor(f.Cor)), Moeda((double)f.Valor), Percentual(Parte(f))))
+            Legenda = positivas.Select((f, i) => new ItemLegenda(f.Rotulo, CorHex(Cor(f.Cor)), Moeda((double)f.Valor, moeda), percentuais[i]))
                 .ToList(),
             RotuloCentro = ehSaldo ? "Saldo" : "Total",
-            ValorCentro = Moeda((double)centro),
+            ValorCentro = Moeda((double)centro, moeda),
+            // Saldo verde/vermelho como nos cartões do resumo; o total fica na cor normal do texto.
+            SinalCentro = ehSaldo ? Math.Sign(centro) : 0,
             // O contorno na cor do cartão abre um pequeno vão entre as fatias.
             AoAplicarTema = t =>
             {
@@ -149,7 +163,8 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
 
     // ---- Cartesianos ----
 
-    internal static GraficoCardViewModel RecebidoXGasto(TamanhoGrafico tamanho, IReadOnlyList<SerieMensal> serie, TemaGrafico? tema = null) =>
+    internal static GraficoCardViewModel RecebidoXGasto(TamanhoGrafico tamanho, IReadOnlyList<SerieMensal> serie, TemaGrafico? tema = null,
+        EstiloMoeda moeda = EstiloMoeda.Windows) =>
         Cartesiano(new GraficoCardViewModel
         {
             Tipo = TipoGrafico.RecebidoXGasto, Titulo = Titulo(TipoGrafico.RecebidoXGasto), Tamanho = tamanho,
@@ -157,14 +172,15 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
             PosicaoLegenda = LegendPosition.Bottom,
             Series =
             [
-                Coluna("Recebido", Verde, serie.Select(s => (double)s.Recebido)),
-                Coluna("Gasto", Vermelho, serie.Select(s => (double)s.Gasto)),
+                Coluna("Recebido", Verde, serie.Select(s => (double)s.Recebido), moeda),
+                Coluna("Gasto", Vermelho, serie.Select(s => (double)s.Gasto), moeda),
             ],
             XAxes = [EixoRotulos(serie.Select(s => s.Mes.ToString("MMM/yy", PtBr)).ToArray())],
-            YAxes = [EixoValores()],
+            YAxes = [EixoValores(moeda)],
         }, tema);
 
-    internal static GraficoCardViewModel Evolucao(TamanhoGrafico tamanho, IReadOnlyList<PontoSaldo> pontos, TemaGrafico? tema = null) =>
+    internal static GraficoCardViewModel Evolucao(TamanhoGrafico tamanho, IReadOnlyList<PontoSaldo> pontos, TemaGrafico? tema = null,
+        EstiloMoeda moeda = EstiloMoeda.Windows) =>
         Cartesiano(new GraficoCardViewModel
         {
             Tipo = TipoGrafico.EvolucaoSaldo, Titulo = Titulo(TipoGrafico.EvolucaoSaldo), Tamanho = tamanho,
@@ -172,14 +188,15 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
             PosicaoLegenda = LegendPosition.Bottom,
             Series =
             [
-                Linha("Realizado", Verde, pontos.Select(p => (double)p.Realizado), false),
-                Linha("Previsto", Azul, pontos.Select(p => (double)p.Previsto), true),
+                Linha("Realizado", Verde, pontos.Select(p => (double)p.Realizado), false, moeda),
+                Linha("Previsto", Azul, pontos.Select(p => (double)p.Previsto), true, moeda),
             ],
             XAxes = [EixoRotulos(pontos.Select(p => p.Dia.ToString(PtBr)).ToArray())],
-            YAxes = [EixoValores(zero: false)],
+            YAxes = [EixoValores(moeda, zero: false)],
         }, tema);
 
-    internal static GraficoCardViewModel PrevistoXRealizado(TamanhoGrafico tamanho, Totais rec, Totais desp, TemaGrafico? tema = null) =>
+    internal static GraficoCardViewModel PrevistoXRealizado(TamanhoGrafico tamanho, Totais rec, Totais desp, TemaGrafico? tema = null,
+        EstiloMoeda moeda = EstiloMoeda.Windows) =>
         Cartesiano(new GraficoCardViewModel
         {
             Tipo = TipoGrafico.PrevistoXRealizado, Titulo = Titulo(TipoGrafico.PrevistoXRealizado), Tamanho = tamanho,
@@ -187,14 +204,15 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
             PosicaoLegenda = LegendPosition.Bottom,
             Series =
             [
-                Coluna("Previsto", Azul, [(double)rec.Previsto, (double)desp.Previsto]),
-                Coluna("Realizado", Verde, [(double)rec.Realizado, (double)desp.Realizado]),
+                Coluna("Previsto", Azul, [(double)rec.Previsto, (double)desp.Previsto], moeda),
+                Coluna("Realizado", Verde, [(double)rec.Realizado, (double)desp.Realizado], moeda),
             ],
             XAxes = [EixoRotulos(["Recebimentos", "Despesas"])],
-            YAxes = [EixoValores()],
+            YAxes = [EixoValores(moeda)],
         }, tema);
 
-    internal static GraficoCardViewModel Maiores(TamanhoGrafico tamanho, IReadOnlyList<Fatia> fatias, TemaGrafico? tema = null)
+    internal static GraficoCardViewModel Maiores(TamanhoGrafico tamanho, IReadOnlyList<Fatia> fatias, TemaGrafico? tema = null,
+        EstiloMoeda moeda = EstiloMoeda.Windows)
     {
         // RowSeries desenha de baixo para cima: inverte para o maior ficar no topo.
         var ordem = fatias.Reverse().ToList();
@@ -206,7 +224,7 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
             Rx = 6, Ry = 6,
             MaxBarWidth = 22,
             Padding = 6,
-            YToolTipLabelFormatter = p => Moeda(p.Coordinate.PrimaryValue),
+            YToolTipLabelFormatter = p => Moeda(p.Coordinate.PrimaryValue, moeda),
         };
         serie.PointMeasured += p =>
         {
@@ -218,7 +236,7 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
             Tipo = TipoGrafico.MaioresDespesas, Titulo = Titulo(TipoGrafico.MaioresDespesas), Tamanho = tamanho,
             Vazio = fatias.Count == 0,
             Series = [serie],
-            XAxes = [EixoValores()],
+            XAxes = [EixoValores(moeda)],
             YAxes = [EixoRotulos(ordem.Select(f => f.Rotulo).ToArray())],
         }, tema);
     }
@@ -244,7 +262,7 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
 
     // ---- Auxiliares ----
 
-    private static ColumnSeries<double> Coluna(string nome, SKColor cor, IEnumerable<double> valores) => new()
+    private static ColumnSeries<double> Coluna(string nome, SKColor cor, IEnumerable<double> valores, EstiloMoeda moeda) => new()
     {
         Name = nome,
         Values = valores.ToArray(),
@@ -253,10 +271,10 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
         Rx = 6, Ry = 6,
         MaxBarWidth = 30,
         Padding = 6,
-        YToolTipLabelFormatter = p => $"{nome}: {Moeda(p.Coordinate.PrimaryValue)}",
+        YToolTipLabelFormatter = p => $"{nome}: {Moeda(p.Coordinate.PrimaryValue, moeda)}",
     };
 
-    private static LineSeries<double> Linha(string nome, SKColor cor, IEnumerable<double> valores, bool tracejada) => new()
+    private static LineSeries<double> Linha(string nome, SKColor cor, IEnumerable<double> valores, bool tracejada, EstiloMoeda moeda) => new()
     {
         Name = nome,
         Values = valores.ToArray(),
@@ -270,7 +288,7 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
             StrokeCap = SKStrokeCap.Round,
             PathEffect = tracejada ? new DashEffect([6f, 5f]) : null,
         },
-        YToolTipLabelFormatter = p => $"{nome}: {Moeda(p.Coordinate.PrimaryValue)}",
+        YToolTipLabelFormatter = p => $"{nome}: {Moeda(p.Coordinate.PrimaryValue, moeda)}",
     };
 
     private static Axis EixoRotulos(string[] rotulos) => new()
@@ -281,9 +299,9 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
         TicksPaint = null,
     };
 
-    private static Axis EixoValores(bool zero = true) => new()
+    private static Axis EixoValores(EstiloMoeda moeda, bool zero = true) => new()
     {
-        Labeler = MoedaCurta,
+        Labeler = v => MoedaCurta(v, moeda),
         TextSize = 12,
         MinLimit = zero ? 0 : null,
         SeparatorsPaint = new SolidColorPaint(TemaGrafico.Claro.Grade, 1),
@@ -310,14 +328,35 @@ public sealed class GraficoViewModelFactory(GraficosService servico, IFonteTemaG
 
     private static string CorHex(SKColor c) => $"#{c.Red:X2}{c.Green:X2}{c.Blue:X2}";
 
-    private static string Moeda(double v) => v.ToString("C2", PtBr);
+    internal static string Moeda(double v, EstiloMoeda moeda = EstiloMoeda.Windows) => moeda == EstiloMoeda.Celular
+        ? InicioCelular.Moeda((decimal)v)
+        : v.ToString("C2", PtBr);
 
-    private static string Percentual(double parte) => parte.ToString("P0", PtBr);
-
-    /// <summary>Valor do eixo abreviado: "R$ 850", "R$ 1,5 mil", "R$ 2 mi" (negativos com "-").</summary>
-    internal static string MoedaCurta(double v)
+    /// <summary>
+    /// Percentual inteiro de cada valor pelo método dos maiores restos, para a legenda somar exatamente 100%. Valor
+    /// positivo que ainda assim fica em 0 aparece como "&lt;1%" (nunca "0%" para uma fatia que existe).
+    /// </summary>
+    internal static string[] Percentuais(IReadOnlyList<decimal> valores)
     {
-        var sinal = v < 0 ? "-" : "";
+        var total = valores.Sum();
+        if (total <= 0) return valores.Select(_ => "0%").ToArray();
+        var exatos = valores.Select(v => v / total * 100m).ToArray();
+        var inteiros = exatos.Select(e => (int)Math.Floor(e)).ToArray();
+        var faltam = Math.Max(0, 100 - inteiros.Sum());
+        // Os pontos que faltam vão para os maiores restos (empate: o maior valor, depois a ordem original).
+        var ordem = Enumerable.Range(0, exatos.Length)
+            .OrderByDescending(i => exatos[i] - inteiros[i]).ThenByDescending(i => valores[i]);
+        foreach (var i in ordem.Take(faltam)) inteiros[i]++;
+        return inteiros.Select((n, i) => n == 0 && valores[i] > 0 ? "<1%" : $"{n}%").ToArray();
+    }
+
+    /// <summary>
+    /// Valor do eixo abreviado: "R$ 850", "R$ 1,5 mil", "R$ 2 mi"; negativo com "-R$" no Windows e "− R$" no celular
+    /// (como o resto do app de lá).
+    /// </summary>
+    internal static string MoedaCurta(double v, EstiloMoeda moeda = EstiloMoeda.Windows)
+    {
+        var sinal = v >= 0 ? "" : moeda == EstiloMoeda.Celular ? "− " : "-";
         var a = Math.Abs(v);
         var texto = a >= 1_000_000 ? $"{(a / 1_000_000).ToString("0.#", PtBr)} mi"
             : a >= 1_000 ? $"{(a / 1_000).ToString("0.#", PtBr)} mil"

@@ -1,5 +1,6 @@
 using Financas.App.ViewModels.Graficos;
 using Financas.Application.Painel;
+using Financas.Application.Sincronizacao.Celular;
 using Financas.Domain;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
@@ -24,7 +25,7 @@ public class GraficoRecebimentosXDespesasTests
     public void Duas_fatias_verde_e_vermelha_com_percentual_e_total_de_cada_na_legenda_e_saldo_no_centro()
     {
         var card = GraficoViewModelFactory.Rosca(TipoGrafico.RecebimentosXDespesas, TamanhoGrafico.Metade,
-            [new Fatia("Recebimentos", 6000m, "#2E9E5B"), new Fatia("Despesas", 2000m, "#D13438")]);
+            [Rec("Recebimentos", 6000m), Desp("Despesas", 2000m)]);
 
         Assert.True(card.MostrarRosca);
         Assert.False(card.Vazio);
@@ -41,14 +42,20 @@ public class GraficoRecebimentosXDespesasTests
             card.Legenda);
         Assert.Equal("Saldo", card.RotuloCentro);
         Assert.Equal("R$ 4.000,00", card.ValorCentro);
+        // Saldo positivo em verde, como no cartão "Saldo do mês".
+        Assert.Equal(1, card.SinalCentro);
+        Assert.True(card.CentroPositivo);
+        Assert.False(card.CentroNegativo);
     }
 
     [Fact]
     public void Saldo_negativo_no_centro_quando_gastou_mais()
     {
         var card = GraficoViewModelFactory.Rosca(TipoGrafico.RecebimentosXDespesas, TamanhoGrafico.Metade,
-            [new Fatia("Recebimentos", 1500m, "#2E9E5B"), new Fatia("Despesas", 3849m, "#D13438")]);
+            [Rec("Recebimentos", 1500m), Desp("Despesas", 3849m)]);
         Assert.Equal("-R$ 2.349,00", card.ValorCentro);
+        Assert.True(card.CentroNegativo); // vermelho
+        Assert.False(card.CentroPositivo);
     }
 
     [Fact]
@@ -59,4 +66,45 @@ public class GraficoRecebimentosXDespesasTests
         Assert.False(card.MostrarRosca);
         Assert.Equal("Nenhum lançamento neste mês", card.MensagemVazia);
     }
+
+    [Fact]
+    public void Saldo_vem_do_tipo_da_fatia_e_nao_do_texto_do_rotulo()
+    {
+        // Rótulos trocados de propósito: quem diz o lado do saldo é o Tipo.
+        var card = GraficoViewModelFactory.Rosca(TipoGrafico.RecebimentosXDespesas, TamanhoGrafico.Metade,
+            [Rec("Entradas", 1000m), Desp("Gastos", 1500m)]);
+        Assert.Equal("-R$ 500,00", card.ValorCentro);
+        Assert.Equal(-1, card.SinalCentro);
+    }
+
+    [Fact]
+    public void Total_das_outras_roscas_fica_na_cor_normal()
+    {
+        var card = GraficoViewModelFactory.Rosca(TipoGrafico.DespesasPorCategoria, TamanhoGrafico.Metade,
+            [new Fatia("Mercado", 100m, "#123456")]);
+        Assert.Equal(0, card.SinalCentro);
+        Assert.False(card.CentroPositivo);
+        Assert.False(card.CentroNegativo);
+    }
+
+    [Fact]
+    public void No_celular_o_dinheiro_segue_o_formato_do_resto_do_app()
+    {
+        var card = GraficoViewModelFactory.Rosca(TipoGrafico.RecebimentosXDespesas, TamanhoGrafico.Metade,
+            [Rec("Recebimentos", 1500m), Desp("Despesas", 3849m)], moeda: EstiloMoeda.Celular);
+        Assert.Equal(InicioCelular.Moeda(-2349m), card.ValorCentro);
+        Assert.Equal("− R$ 2.349,00", card.ValorCentro);
+        Assert.Equal(["R$ 1.500,00", "R$ 3.849,00"], card.Legenda.Select(l => l.Valor));
+        Assert.DoesNotContain(card.Legenda, l => l.Valor.Contains(' '));
+        Assert.Equal("− R$ 1,5 mil", GraficoViewModelFactory.MoedaCurta(-1500, EstiloMoeda.Celular));
+        Assert.Equal("-R$ 1,5 mil", GraficoViewModelFactory.MoedaCurta(-1500));
+
+        // O eixo de valores dos cartesianos também usa o formato do celular.
+        var barras = GraficoViewModelFactory.RecebidoXGasto(TamanhoGrafico.Metade,
+            [new SerieMensal(new DateOnly(2026, 12, 1), 10m, 20m)], moeda: EstiloMoeda.Celular);
+        Assert.Equal("− R$ 1,5 mil", barras.YAxes[0].Labeler(-1500));
+    }
+
+    private static Fatia Rec(string rotulo, decimal valor) => new(rotulo, valor, "#2E9E5B", TipoLancamento.Recebimento);
+    private static Fatia Desp(string rotulo, decimal valor) => new(rotulo, valor, "#D13438", TipoLancamento.Despesa);
 }

@@ -26,6 +26,7 @@ public partial class InicioViewModel : ObservableObject
     private readonly Func<PersonalizarPainelViewModel> _novoPersonalizar;
     private readonly DispositivoService _dispositivos;
     private readonly UsuarioService _usuarios;
+    private readonly IFonteTemaGrafico _tema;
     private int _versaoCarga;
 
     public InicioViewModel(
@@ -36,6 +37,7 @@ public partial class InicioViewModel : ObservableObject
     {
         _dispositivos = dispositivos;
         _usuarios = usuarios;
+        _tema = tema;
         _resumo = resumo;
         _painel = painel;
         _fabrica = fabrica;
@@ -151,8 +153,15 @@ public partial class InicioViewModel : ObservableObject
         OnPropertyChanged(nameof(SemUltimos));
         TextoCelulares = celulares;
 
+        // Cores do tema de agora: se o tema mudou enquanto os gráficos carregavam, os cartões novos (montados com o
+        // tema antigo) não receberam o aviso de Mudou, que só alcança os que já estavam na tela.
+        var atual = _tema.Atual;
         Graficos.Clear();
-        foreach (var c in cards) Graficos.Add(c);
+        foreach (var c in cards)
+        {
+            c.AplicarTema(atual);
+            Graficos.Add(c);
+        }
     }
 
     /// <summary>

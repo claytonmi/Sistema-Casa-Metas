@@ -82,6 +82,8 @@ public class GraficosServiceTests : PainelTestesBase
         // Só pagos, pelo valor pago (Mercado 400 pago por 432,90); pendentes (Freela, Luz, Internet) ficam de fora.
         Assert.Equal([6000m, 2232.90m], f.Select(x => x.Valor));
         Assert.Equal(["#2E9E5B", "#D13438"], f.Select(x => x.Cor));
+        // O lado de cada fatia no saldo vem tipado (o gráfico não depende do texto do rótulo).
+        Assert.Equal([TipoLancamento.Recebimento, TipoLancamento.Despesa], f.Select(x => x.Tipo));
 
         var resumo = await Resumo.DoMesAsync(2026, 12);
         Assert.Equal([resumo.Recebimentos.Realizado, resumo.Despesas.Realizado], f.Select(x => x.Valor));
