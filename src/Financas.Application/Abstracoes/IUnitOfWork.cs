@@ -22,6 +22,12 @@ public interface IUnitOfWork : IAsyncDisposable
 
     Task SalvarAsync();
 
+    /// <summary>
+    /// Apaga de verdade (DELETE) lançamentos, recorrências, categorias, usuários e dispositivos. Só para o celular
+    /// que passa a outra família: dados de uma família nunca podem sincronizar para outra.
+    /// </summary>
+    Task ApagarDadosSincronizaveisAsync();
+
     /// <summary>Executa a ação, salva e confirma numa transação; desfaz e relança em caso de exceção.</summary>
     Task ExecutarEmTransacaoAsync(Func<Task> acao);
 }
@@ -33,6 +39,8 @@ public interface ILancamentoRepository
     Task<Lancamento?> ObterIncluindoExcluidosAsync(Guid id);
     /// <summary>Itens com Versao maior que a informada, inclusive excluídos, por Versao.</summary>
     Task<List<Lancamento>> AlteradosDesdeAsync(long versao);
+    /// <summary>Marcados para envio ao PC (só no celular), inclusive excluídos.</summary>
+    Task<List<Lancamento>> PendentesEnvioAsync();
     /// <summary>Dos ids informados, os que existem no banco, inclusive excluídos.</summary>
     Task<HashSet<Guid>> IdsExistentesAsync(IEnumerable<Guid> ids);
     /// <summary>Lançamentos com vencimento no período (inclusive), com Categoria carregada.</summary>
@@ -53,6 +61,8 @@ public interface IRecorrenciaRepository
     Task<Recorrencia?> ObterAsync(Guid id);
     Task<Recorrencia?> ObterIncluindoExcluidosAsync(Guid id);
     Task<List<Recorrencia>> AlteradosDesdeAsync(long versao);
+    /// <summary>Marcadas para envio ao PC (só no celular), inclusive excluídas.</summary>
+    Task<List<Recorrencia>> PendentesEnvioAsync();
     /// <summary>FixoMensal com DataFim nula ou maior ou igual a data.</summary>
     Task<List<Recorrencia>> AtivasEmAsync(DateOnly data);
     Task<bool> ExisteComCategoriaAsync(Guid categoriaId);

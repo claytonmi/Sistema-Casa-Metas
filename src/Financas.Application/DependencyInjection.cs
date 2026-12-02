@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddSingleton<DispositivoService>();
         services.AddSingleton<ServicoSincronizacaoPc>();
         services.AddSingleton<VinculoService>();
+        services.AddSingleton<ServicoSincronizacaoCelular>();
         return services;
     }
 }

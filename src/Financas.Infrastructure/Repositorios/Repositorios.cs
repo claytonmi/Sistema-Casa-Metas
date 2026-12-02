@@ -13,6 +13,9 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
     public Task<List<Lancamento>> AlteradosDesdeAsync(long versao) =>
         db.Lancamentos.IgnoreQueryFilters().Where(l => l.Versao > versao).OrderBy(l => l.Versao).ToListAsync();
 
+    public Task<List<Lancamento>> PendentesEnvioAsync() =>
+        db.Lancamentos.IgnoreQueryFilters().Where(l => l.PendenteEnvio).ToListAsync();
+
     public async Task<HashSet<Guid>> IdsExistentesAsync(IEnumerable<Guid> ids)
     {
         var lista = ids.Distinct().ToList();
@@ -59,6 +62,9 @@ internal class RecorrenciaRepository(FinancasDbContext db) : IRecorrenciaReposit
     public Task<Recorrencia?> ObterIncluindoExcluidosAsync(Guid id) => db.Recorrencias.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == id);
     public Task<List<Recorrencia>> AlteradosDesdeAsync(long versao) =>
         db.Recorrencias.IgnoreQueryFilters().Where(r => r.Versao > versao).OrderBy(r => r.Versao).ToListAsync();
+
+    public Task<List<Recorrencia>> PendentesEnvioAsync() =>
+        db.Recorrencias.IgnoreQueryFilters().Where(r => r.PendenteEnvio).ToListAsync();
 
     public Task<List<Recorrencia>> AtivasEmAsync(DateOnly data) =>
         db.Recorrencias

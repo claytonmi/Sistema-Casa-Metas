@@ -22,6 +22,17 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
 
     public Task SalvarAsync() => db.SaveChangesAsync();
 
+    public async Task ApagarDadosSincronizaveisAsync()
+    {
+        // Dependentes antes das referências (chaves estrangeiras com Restrict).
+        await db.Lancamentos.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await db.Recorrencias.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await db.Dispositivos.ExecuteDeleteAsync();
+        await db.Categorias.IgnoreQueryFilters().ExecuteDeleteAsync();
+        await db.Usuarios.IgnoreQueryFilters().ExecuteDeleteAsync();
+        db.ChangeTracker.Clear();
+    }
+
     public async Task ExecutarEmTransacaoAsync(Func<Task> acao)
     {
         await using var transacao = await db.IniciarTransacaoImediataAsync();
