@@ -21,9 +21,20 @@ function Publicar-Apk {
     if (-not $keystore -or -not (Test-Path $keystore)) { Write-Warning "CASAMETAS_KEYSTORE não definido ou arquivo inexistente; pacote sem APK."; return }
     if (-not $env:CASAMETAS_KEYSTORE_SENHA) { Write-Warning "CASAMETAS_KEYSTORE_SENHA não definido; pacote sem APK."; return }
 
+    # SDK do Android e JDK: variável do processo, senão a do usuário (terminais abertos antes de defini-la não a veem),
+    # senão o local padrão. Passados explicitamente ao build.
+    $sdk = @($env:ANDROID_HOME, [Environment]::GetEnvironmentVariable('ANDROID_HOME', 'User'), "$env:LOCALAPPDATA\Android\Sdk") |
+        Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $sdk) { Write-Warning "SDK do Android não encontrado (defina ANDROID_HOME); pacote sem APK."; return }
+    $jdk = @($env:JAVA_HOME, [Environment]::GetEnvironmentVariable('JAVA_HOME', 'User')) +
+        @(Get-ChildItem "$env:ProgramFiles\Microsoft" -Directory -Filter 'jdk-17*' -ErrorAction SilentlyContinue | ForEach-Object FullName) |
+        Where-Object { $_ -and (Test-Path (Join-Path $_ 'bin\java.exe')) } | Select-Object -First 1
+    if (-not $jdk) { Write-Warning "JDK 17 não encontrado (defina JAVA_HOME); pacote sem APK."; return }
+
     $saida = Join-Path $PSScriptRoot 'artifacts/apk'
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $saida
     dotnet publish src/Financas.Mobile -f net10.0-android -c Release -p:AndroidPackageFormat=apk `
+        "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$jdk" `
         -p:AndroidKeyStore=true -p:AndroidSigningKeyStore="$keystore" -p:AndroidSigningKeyAlias=casametas `
         "-p:AndroidSigningKeyPass=env:CASAMETAS_KEYSTORE_SENHA" "-p:AndroidSigningStorePass=env:CASAMETAS_KEYSTORE_SENHA" `
         -o $saida
@@ -44,7 +55,16 @@ function Publicar-Apk {
 }
 try { Publicar-Apk } catch { Write-Warning "Falha ao gerar o APK: $($_.Exception.Message). Pacote sem APK." }
 
+# Inno Setup: CASAMETAS_ISCC (processo ou usuário), o PATH, o registro da instalação e os locais padrão.
+$innoRegistro = Get-ItemProperty 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1' -ErrorAction SilentlyContinue |
+    ForEach-Object { $_.'Inno Setup: App Path' } | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'ISCC.exe' }
 $candidatos = @(
+    $env:CASAMETAS_ISCC,
+    [Environment]::GetEnvironmentVariable('CASAMETAS_ISCC', 'User'),
+    (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source)
+) + @($innoRegistro) + @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
     "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
@@ -56,5 +76,5 @@ if ($iscc) {
     if ($LASTEXITCODE -ne 0) { throw "ISCC falhou (código $LASTEXITCODE)." }
     Write-Host "Instalador gerado em artifacts\installer\SistemaCasaMetasSetup-$versao.exe"
 } else {
-    Write-Host "Inno Setup não encontrado. Instale o Inno Setup 6 (https://jrsoftware.org/isinfo.php) e rode .\publish.ps1 novamente para gerar o instalador. Etapa ignorada."
+    Write-Host "Inno Setup não encontrado. Instale o Inno Setup 6 (https://jrsoftware.org/isinfo.php) ou defina CASAMETAS_ISCC com o caminho do ISCC.exe, e rode .\publish.ps1 novamente para gerar o instalador. Etapa ignorada."
 }
