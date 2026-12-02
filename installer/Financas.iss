@@ -40,8 +40,9 @@ Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-; "Iniciar com o Windows (na bandeja)" vem ligado; o app liga/desliga este mesmo valor em Configurações.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --bandeja"; Flags: uninsdeletevalue
+; "Iniciar com o Windows (na bandeja)" vem ligado só na primeira instalação (Check: InstalacaoNova); em atualização o valor não
+; é recriado, para respeitar quem desligou a opção. O app liga/desliga este mesmo valor em Configurações.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --bandeja"; Flags: uninsdeletevalue; Check: InstalacaoNova
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Abrir o Sistema Casa && Metas"; Flags: nowait postinstall skipifsilent
@@ -49,6 +50,25 @@ Filename: "{app}\{#AppExe}"; Description: "Abrir o Sistema Casa && Metas"; Flags
 ; Sem [UninstallDelete] para %LOCALAPPDATA%\Financas: os dados do usuário são preservados (spec §12).
 
 [Code]
+var
+  JaInstalado: Boolean;
+
+// Capturado antes de qualquer arquivo ser copiado: no [Registry] a chave de desinstalação desta versão já existe,
+// mesmo numa instalação nova. A chave usa uma única { (no AppId do [Setup] ela vem dobrada, {{, só para escapar).
+function InitializeSetup: Boolean;
+var
+  Chave: String;
+begin
+  Chave := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B6E1F3A2-7C54-4D9B-9A31-5F0C2E8D4A17}_is1';
+  JaInstalado := RegKeyExists(HKCU, Chave) or RegKeyExists(HKLM, Chave);
+  Result := True;
+end;
+
+function InstalacaoNova: Boolean;
+begin
+  Result := not JaInstalado;
+end;
+
 const
   NomeRegra = 'Sistema Casa & Metas - Sincronização';
 

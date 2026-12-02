@@ -4,6 +4,7 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.WPF;assembly=LiveChartsCore.SkiaSharpView.WPF"
       xmlns:conv="clr-namespace:Financas.App.Infra.Conversores"
+      xmlns:infra="clr-namespace:Financas.App.Infra"
       Title="Início">
     <Page.Resources>
         <BooleanToVisibilityConverter x:Key="BoolVis" />
@@ -13,11 +14,12 @@
         <DataTemplate x:Key="ModeloVazio" />
         <DataTemplate x:Key="ModeloRosca">
             <lvc:PieChart Series="{Binding Series}" LegendPosition="{Binding PosicaoLegenda}"
-                          LegendTextPaint="{Binding PincelTexto}" />
+                          LegendTextPaint="{Binding PincelTexto}" infra:RolagemRepassada.Ativa="True" />
         </DataTemplate>
         <DataTemplate x:Key="ModeloCartesiano">
             <lvc:CartesianChart Series="{Binding Series}" XAxes="{Binding XAxes}" YAxes="{Binding YAxes}"
-                                LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}" />
+                                LegendPosition="{Binding PosicaoLegenda}" LegendTextPaint="{Binding PincelTexto}"
+                                infra:RolagemRepassada.Ativa="True" />
         </DataTemplate>
         <SolidColorBrush x:Key="CorRecebido" Color="#2E9E5B" />
         <SolidColorBrush x:Key="CorGasto" Color="#D13438" />
