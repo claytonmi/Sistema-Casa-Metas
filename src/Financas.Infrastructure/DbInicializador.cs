@@ -36,6 +36,10 @@ public class DbInicializador(string caminhoBanco, PapelBanco papel, IRelogio? re
 
             await db.Database.MigrateAsync();
 
+            // Depois do MigrateAsync e antes do seed: as categorias e o usuário migrados evitam duplicar os padrões.
+            // Se a cópia falhar, as tabelas V1_* continuam e a próxima abertura tenta de novo.
+            await MigracaoV1.ExecutarSePendenteAsync(db, relogio ?? new RelogioEpoca());
+
             await SeedDados.AplicarAsync(db, papel);
             if (papel == PapelBanco.Pc) await VersionarLegadoAsync(db);
         }
