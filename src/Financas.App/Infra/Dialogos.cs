@@ -42,9 +42,9 @@ public sealed class Dialogos(IContentDialogService servico) : IDialogos
         {
             var dono = System.Windows.Application.Current?.MainWindow;
             if (dono is not null)
-                System.Windows.MessageBox.Show(dono, msg, "Finanças", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                System.Windows.MessageBox.Show(dono, msg, "Sistema Casa & Metas", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             else
-                System.Windows.MessageBox.Show(msg, "Finanças", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                System.Windows.MessageBox.Show(msg, "Sistema Casa & Metas", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             return;
         }
         try

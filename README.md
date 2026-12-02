@@ -1,4 +1,4 @@
-# Finanças
+# Sistema Casa & Metas
 
 Aplicativo de desktop (WPF) para controle de finanças pessoais: lançamentos de despesas e recebimentos (únicos, fixos mensais e parcelados), baixa de pagamentos, categorias e um painel inicial com gráficos personalizáveis. Os dados ficam em um banco SQLite local; não há conta nem envio de dados para a internet.
 

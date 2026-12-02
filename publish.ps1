@@ -1,4 +1,4 @@
-﻿# Publica o Finanças (self-contained, win-x64) e, se o Inno Setup existir, gera o instalador.
+﻿# Publica o Sistema Casa & Metas (self-contained, win-x64) e, se o Inno Setup existir, gera o instalador.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -18,7 +18,7 @@ $iscc = $candidatos | Where-Object { $_ -and (Test-Path $_) } | Select-Object -F
 if ($iscc) {
     & $iscc "installer\Financas.iss"
     if ($LASTEXITCODE -ne 0) { throw "ISCC falhou (código $LASTEXITCODE)." }
-    Write-Host "Instalador gerado em artifacts\installer\FinancasSetup-1.0.0.exe"
+    Write-Host "Instalador gerado em artifacts\installer\SistemaCasaMetasSetup-1.0.0.exe"
 } else {
     Write-Host "Inno Setup não encontrado. Instale o Inno Setup 6 (https://jrsoftware.org/isinfo.php) e rode .\publish.ps1 novamente para gerar o instalador. Etapa ignorada."
 }

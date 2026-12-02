@@ -71,7 +71,7 @@ public partial class App : System.Windows.Application
                 RegistroErros.Gravar(ex);
                 MessageBox.Show(
                     $"{ex.Message}\n\nCaminho: {ex.Caminho}\n\nDetalhe: {ex.InnerException?.Message}",
-                    "Finanças - falha no banco de dados", MessageBoxButton.OK, MessageBoxImage.Error);
+                    "Sistema Casa & Metas - falha no banco de dados", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown(1);
                 return;
             }
@@ -96,7 +96,7 @@ public partial class App : System.Windows.Application
             RegistroErros.Gravar(ex);
             MessageBox.Show(
                 $"{ex.Message}\n\nBanco de dados: {CaminhoPadraoBanco()}\nDetalhes gravados na pasta \"logs\", ao lado do banco.",
-                "Finanças - erro ao iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
+                "Sistema Casa & Metas - erro ao iniciar", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
@@ -150,7 +150,7 @@ public partial class App : System.Windows.Application
         }
         catch
         {
-            MessageBox.Show(msg, "Finanças", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(msg, "Sistema Casa & Metas", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
