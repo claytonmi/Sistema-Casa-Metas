@@ -410,4 +410,142 @@
         <Setter Property="SelectedTabColor" Value="{AppThemeBinding Light={StaticResource Gray950}, Dark={StaticResource Gray200}}" />
     </Style>
 
+    <!-- Formulário de lançamento: folha que sobe de baixo (cores em Colors.xaml, prefixo "Folha"). -->
+    <Style x:Key="FolhaPagina" TargetType="ContentPage">
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaFundoEscurecidoClaro}, Dark={StaticResource FolhaFundoEscurecidoEscuro}}" />
+    </Style>
+    <Style x:Key="FolhaSuperficie" TargetType="Border">
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaSuperficieClaro}, Dark={StaticResource FolhaSuperficieEscuro}}" />
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 24,24,0,0" />
+    </Style>
+    <Style x:Key="FolhaAlca" TargetType="BoxView">
+        <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource FolhaAlcaClaro}, Dark={StaticResource FolhaAlcaEscuro}}" />
+        <Setter Property="WidthRequest" Value="40" />
+        <Setter Property="HeightRequest" Value="4" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+    </Style>
+    <!-- Caixa arredondada de campo (pílula) e o fundo do seletor de tipo. -->
+    <Style x:Key="FolhaCampo" TargetType="Border">
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaCampoClaro}, Dark={StaticResource FolhaCampoEscuro}}" />
+        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaBordaClaro}, Dark={StaticResource FolhaBordaEscuro}}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 24" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="MinimumHeightRequest" Value="48" />
+    </Style>
+    <Style x:Key="FolhaSegmentos" TargetType="Border" BasedOn="{StaticResource FolhaCampo}">
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="MinimumHeightRequest" Value="0" />
+    </Style>
+    <!-- Um lado do seletor de tipo; o escolhido ganha fundo mais claro (gatilho na tela). -->
+    <Style x:Key="FolhaSegmento" TargetType="Border">
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="Stroke" Value="Transparent" />
+        <Setter Property="StrokeThickness" Value="0" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 20" />
+        <Setter Property="Padding" Value="0,10" />
+    </Style>
+    <!-- Quadradinho de categoria; o escolhido fica verde (gatilho na tela). -->
+    <Style x:Key="FolhaCategoria" TargetType="Border">
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaCampoClaro}, Dark={StaticResource FolhaCampoEscuro}}" />
+        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaBordaClaro}, Dark={StaticResource FolhaBordaEscuro}}" />
+        <Setter Property="StrokeThickness" Value="1" />
+        <Setter Property="StrokeShape" Value="RoundRectangle 14" />
+        <Setter Property="Padding" Value="6,12" />
+        <Setter Property="Margin" Value="4" />
+    </Style>
+    <Style x:Key="FolhaTitulo" TargetType="Label">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoClaro}, Dark={StaticResource FolhaTextoEscuro}}" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="FontAttributes" Value="Bold" />
+    </Style>
+    <Style x:Key="FolhaTexto" TargetType="Label">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoClaro}, Dark={StaticResource FolhaTextoEscuro}}" />
+        <Setter Property="FontSize" Value="15" />
+    </Style>
+    <Style x:Key="FolhaTextoSuave" TargetType="Label">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style x:Key="FolhaRotulo" TargetType="Label" BasedOn="{StaticResource FolhaTextoSuave}">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="Margin" Value="2,8,0,0" />
+    </Style>
+    <Style x:Key="FolhaIcone" TargetType="Label">
+        <Setter Property="FontFamily" Value="MaterialIcons" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoClaro}, Dark={StaticResource FolhaTextoEscuro}}" />
+        <Setter Property="VerticalOptions" Value="Center" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+    </Style>
+    <Style x:Key="FolhaIconeSuave" TargetType="Label" BasedOn="{StaticResource FolhaIcone}">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
+    </Style>
+    <Style x:Key="FolhaErro" TargetType="Label">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaErroClaro}, Dark={StaticResource FolhaErroEscuro}}" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style x:Key="FolhaAviso" TargetType="Label">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaAvisoClaro}, Dark={StaticResource FolhaAvisoEscuro}}" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style x:Key="FolhaDivisor" TargetType="BoxView">
+        <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource FolhaBordaClaro}, Dark={StaticResource FolhaBordaEscuro}}" />
+        <Setter Property="HeightRequest" Value="1" />
+    </Style>
+    <!-- Textos dentro das pílulas: sem a linha do Android (ver ControlesFolha.cs). -->
+    <Style x:Key="FolhaEntrada" TargetType="Entry">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoClaro}, Dark={StaticResource FolhaTextoEscuro}}" />
+        <Setter Property="PlaceholderColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+    <Style x:Key="FolhaEditor" TargetType="Editor">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoClaro}, Dark={StaticResource FolhaTextoEscuro}}" />
+        <Setter Property="PlaceholderColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="FontSize" Value="16" />
+    </Style>
+    <Style x:Key="FolhaSeletor" TargetType="Picker">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoClaro}, Dark={StaticResource FolhaTextoEscuro}}" />
+        <Setter Property="TitleColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+    <Style x:Key="FolhaData" TargetType="DatePicker">
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaTextoClaro}, Dark={StaticResource FolhaTextoEscuro}}" />
+        <Setter Property="BackgroundColor" Value="Transparent" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="VerticalOptions" Value="Center" />
+    </Style>
+    <!-- "Salvar lançamento": verde suave com texto escuro; cinza enquanto inválido ou salvando. -->
+    <Style x:Key="FolhaBotaoSalvar" TargetType="Button">
+        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaBotaoClaro}, Dark={StaticResource FolhaBotaoEscuro}}" />
+        <Setter Property="TextColor" Value="{StaticResource FolhaBotaoTexto}" />
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="HeightRequest" Value="56" />
+        <Setter Property="BorderWidth" Value="0" />
+        <Setter Property="VisualStateManager.VisualStateGroups">
+            <VisualStateGroupList>
+                <VisualStateGroup x:Name="CommonStates">
+                    <VisualState x:Name="Normal" />
+                    <VisualState x:Name="Disabled">
+                        <VisualState.Setters>
+                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaBotaoDesabilitadoClaro}, Dark={StaticResource FolhaBotaoDesabilitadoEscuro}}" />
+                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaBotaoTextoDesabilitadoClaro}, Dark={StaticResource FolhaBotaoTextoDesabilitadoEscuro}}" />
+                        </VisualState.Setters>
+                    </VisualState>
+                    <VisualState x:Name="PointerOver" />
+                </VisualStateGroup>
+            </VisualStateGroupList>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>

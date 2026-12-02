@@ -1,67 +1,254 @@
 <?xml version="1.0" encoding="utf-8" ?>
+<!-- Novo / editar lançamento: folha que sobe de baixo, por cima da tela anterior escurecida. Cores e estilos "Folha*"
+     em Resources/Styles (claro e escuro). Os campos são os mesmos de antes; os secundários ficam em "Mais opções". -->
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:Financas.Mobile.ViewModels"
+             xmlns:views="clr-namespace:Financas.Mobile.Views"
              x:Class="Financas.Mobile.Views.LancamentoFormularioPage"
              x:DataType="vm:LancamentoFormularioViewModel"
              Title="{Binding Titulo}"
-             Shell.TabBarIsVisible="False">
-    <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="6">
-            <Label Text="{Binding AvisoEscopo}" IsVisible="{Binding TemAvisoEscopo}" FontSize="13" TextColor="#C77700" Margin="0,0,0,6" />
+             Style="{StaticResource FolhaPagina}"
+             SafeAreaEdges="All">
+    <Grid x:Name="Raiz">
+        <Border x:Name="Folha" Style="{StaticResource FolhaSuperficie}" VerticalOptions="End" Padding="20,10,20,16">
+            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
 
-            <Label Text="Tipo" />
-            <Picker ItemsSource="{Binding Tipos}" SelectedIndex="{Binding TipoIndice}" IsEnabled="{Binding PodeMudarTipo}" />
+                <!-- Alça, título e ✕ -->
+                <VerticalStackLayout x:Name="Cabecalho" Spacing="10">
+                    <BoxView Style="{StaticResource FolhaAlca}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="{Binding Titulo}" Style="{StaticResource FolhaTitulo}" VerticalOptions="Center" />
+                        <Border Grid.Column="1" Style="{StaticResource FolhaCampo}" StrokeShape="Ellipse" Padding="0"
+                                WidthRequest="40" HeightRequest="40" MinimumHeightRequest="40"
+                                SemanticProperties.Description="Fechar sem salvar">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding CancelarCommand}" />
+                            </Border.GestureRecognizers>
+                            <Label Text="{x:Static vm:IconesCelular.Fechar}" Style="{StaticResource FolhaIcone}" FontSize="20" />
+                        </Border>
+                    </Grid>
+                </VerticalStackLayout>
 
-            <Label Text="Descrição" />
-            <Entry Text="{Binding Descricao}" MaxLength="200" Placeholder="Ex.: Conta de luz" />
+                <ScrollView x:Name="Rolagem" Grid.Row="1">
+                    <VerticalStackLayout Spacing="12" Padding="0,0,0,4">
+                        <Label Text="{Binding AvisoEscopo}" IsVisible="{Binding TemAvisoEscopo}" Style="{StaticResource FolhaAviso}" />
 
-            <Label Text="{Binding RotuloValor}" />
-            <Entry Text="{Binding ValorTexto}" Keyboard="Numeric" Placeholder="0,00" />
-            <Label Text="{Binding ErroValor}" IsVisible="{Binding TemErroValor}" FontSize="12" TextColor="#D13438" />
+                        <!-- ↓ Despesa | ↑ Recebimento -->
+                        <Border Style="{StaticResource FolhaSegmentos}">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding PodeMudarTipo}" Value="False">
+                                    <Setter Property="Opacity" Value="0.6" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                                <Border Style="{StaticResource FolhaSegmento}" SemanticProperties.Description="Despesa">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsDespesa}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaSegmentoAtivoClaro}, Dark={StaticResource FolhaSegmentoAtivoEscuro}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaBordaClaro}, Dark={StaticResource FolhaBordaEscuro}}" />
+                                            <Setter Property="StrokeThickness" Value="1" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding EscolherDespesaCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <HorizontalStackLayout Spacing="6" HorizontalOptions="Center">
+                                        <Label Text="{x:Static vm:IconesCelular.SetaBaixo}" Style="{StaticResource FolhaIcone}" FontSize="18"
+                                               TextColor="{AppThemeBinding Light={StaticResource FolhaDespesaClaro}, Dark={StaticResource FolhaDespesaEscuro}}" />
+                                        <Label Text="Despesa" Style="{StaticResource FolhaTexto}" FontAttributes="Bold" VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                </Border>
+                                <Border Grid.Column="1" Style="{StaticResource FolhaSegmento}" SemanticProperties.Description="Recebimento">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsRecebimento}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaSegmentoAtivoClaro}, Dark={StaticResource FolhaSegmentoAtivoEscuro}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaBordaClaro}, Dark={StaticResource FolhaBordaEscuro}}" />
+                                            <Setter Property="StrokeThickness" Value="1" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding EscolherRecebimentoCommand}" />
+                                    </Border.GestureRecognizers>
+                                    <HorizontalStackLayout Spacing="6" HorizontalOptions="Center">
+                                        <Label Text="{x:Static vm:IconesCelular.SetaCima}" Style="{StaticResource FolhaIcone}" FontSize="18"
+                                               TextColor="{AppThemeBinding Light={StaticResource FolhaRecebimentoClaro}, Dark={StaticResource FolhaRecebimentoEscuro}}" />
+                                        <Label Text="Recebimento" Style="{StaticResource FolhaTexto}" FontAttributes="Bold" VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
+                                </Border>
+                            </Grid>
+                        </Border>
 
-            <Label Text="Categoria" />
-            <Picker ItemsSource="{Binding NomesCategorias}" SelectedIndex="{Binding CategoriaIndice}" Title="Escolha a categoria" />
+                        <!-- Valor em destaque (toque nele leva ao campo) e o campo numérico -->
+                        <VerticalStackLayout Spacing="2" Margin="0,6,0,0">
+                            <Label Text="{Binding LegendaValor}" Style="{StaticResource FolhaTextoSuave}" HorizontalOptions="Center" />
+                            <Label x:Name="ValorGrande" Text="{Binding ValorEmDestaque}" FontSize="{Binding TamanhoValorEmDestaque}"
+                                   FontAttributes="Bold" HorizontalOptions="Center" LineBreakMode="NoWrap"
+                                   TextColor="{AppThemeBinding Light={StaticResource FolhaDespesaClaro}, Dark={StaticResource FolhaDespesaEscuro}}">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding IsRecebimento}" Value="True">
+                                        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaRecebimentoClaro}, Dark={StaticResource FolhaRecebimentoEscuro}}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                                <Label.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="ValorGrande_Tocado" />
+                                </Label.GestureRecognizers>
+                            </Label>
+                        </VerticalStackLayout>
+                        <Border Style="{StaticResource FolhaCampo}">
+                            <views:EntradaSemLinha x:Name="ValorEntrada" Text="{Binding ValorTexto}" Keyboard="Numeric"
+                                                   Placeholder="Digite o valor (ex.: 1.234,56)" HorizontalTextAlignment="Center"
+                                                   Style="{StaticResource FolhaEntrada}" SemanticProperties.Description="{Binding RotuloValor}" />
+                        </Border>
+                        <Label Text="{Binding ErroValor}" IsVisible="{Binding TemErroValor}" Style="{StaticResource FolhaErro}" HorizontalOptions="Center" />
 
-            <Label Text="Vencimento" />
-            <DatePicker Date="{Binding Vencimento}" Format="dd/MM/yyyy" />
+                        <!-- Categorias: 3 por linha -->
+                        <Label Text="Categoria" Style="{StaticResource FolhaRotulo}" />
+                        <Label Text="Nenhuma categoria ativa deste tipo. As categorias são cadastradas no computador."
+                               IsVisible="{Binding SemCategorias}" Style="{StaticResource FolhaTextoSuave}" />
+                        <FlexLayout Wrap="Wrap" Direction="Row" AlignContent="Start" Margin="-4,0"
+                                    BindableLayout.ItemsSource="{Binding Categorias}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CategoriaOpcao">
+                                    <ContentView FlexLayout.Basis="33.33%" Padding="4">
+                                        <Border Style="{StaticResource FolhaCategoria}" SemanticProperties.Description="{Binding Nome}">
+                                            <Border.Triggers>
+                                                <DataTrigger TargetType="Border" Binding="{Binding Selecionada}" Value="True">
+                                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaSelecaoClaro}, Dark={StaticResource FolhaSelecaoEscuro}}" />
+                                                    <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaDestaqueClaro}, Dark={StaticResource FolhaDestaqueEscuro}}" />
+                                                    <Setter Property="StrokeThickness" Value="2" />
+                                                </DataTrigger>
+                                            </Border.Triggers>
+                                            <Border.GestureRecognizers>
+                                                <TapGestureRecognizer Command="{Binding EscolherCommand}" />
+                                            </Border.GestureRecognizers>
+                                            <VerticalStackLayout Spacing="6">
+                                                <Grid HeightRequest="28">
+                                                    <Label Text="{Binding Glifo}" IsVisible="{Binding TemGlifo}" Style="{StaticResource FolhaIcone}" FontSize="26">
+                                                        <Label.Triggers>
+                                                            <DataTrigger TargetType="Label" Binding="{Binding Selecionada}" Value="True">
+                                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaDestaqueClaro}, Dark={StaticResource FolhaDestaqueEscuro}}" />
+                                                            </DataTrigger>
+                                                        </Label.Triggers>
+                                                    </Label>
+                                                    <BoxView IsVisible="{Binding SemGlifo}" Color="{Binding Cor}" WidthRequest="20" HeightRequest="20"
+                                                             CornerRadius="10" HorizontalOptions="Center" VerticalOptions="Center" />
+                                                </Grid>
+                                                <Label Text="{Binding Nome}" Style="{StaticResource FolhaTexto}" FontSize="13"
+                                                       HorizontalTextAlignment="Center" MaxLines="2" LineBreakMode="TailTruncation" />
+                                            </VerticalStackLayout>
+                                        </Border>
+                                    </ContentView>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </FlexLayout>
 
-            <Label Text="Repetição" />
-            <Picker ItemsSource="{Binding Repeticoes}" SelectedIndex="{Binding RepeticaoIndice}" IsEnabled="{Binding PodeMudarTipo}" />
+                        <!-- Descrição (obrigatória, como antes) -->
+                        <Border Style="{StaticResource FolhaCampo}" Margin="0,4,0,0">
+                            <views:EntradaSemLinha Text="{Binding Descricao}" MaxLength="200" Placeholder="Descrição (ex.: Conta de luz)"
+                                                   Style="{StaticResource FolhaEntrada}" SemanticProperties.Description="Descrição" />
+                        </Border>
 
-            <!-- Fixo mensal: data final opcional -->
-            <HorizontalStackLayout IsVisible="{Binding MostraDataFim}" Spacing="4">
-                <CheckBox IsChecked="{Binding TemDataFim}" VerticalOptions="Center" />
-                <Label Text="Tem data final" VerticalOptions="Center" />
-            </HorizontalStackLayout>
-            <DatePicker IsVisible="{Binding MostraDatePickerFim}" Date="{Binding DataFim}" Format="dd/MM/yyyy" />
+                        <!-- Vencimento (toque abre o calendário) e Já pago / Já recebido -->
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinimumHeightRequest="48">
+                            <Grid>
+                                <HorizontalStackLayout Spacing="10" VerticalOptions="Center">
+                                    <Label Text="{x:Static vm:IconesCelular.Calendario}" Style="{StaticResource FolhaIconeSuave}" />
+                                    <VerticalStackLayout VerticalOptions="Center">
+                                        <Label Text="Vencimento" Style="{StaticResource FolhaTextoSuave}" FontSize="12" />
+                                        <Label Text="{Binding RotuloVencimento}" Style="{StaticResource FolhaTexto}" FontAttributes="Bold" />
+                                    </VerticalStackLayout>
+                                </HorizontalStackLayout>
+                                <!-- Seletor de data invisível por cima: o toque abre o calendário do Android. -->
+                                <DatePicker Date="{Binding Vencimento}" Format="dd/MM/yyyy" Opacity="0"
+                                            HorizontalOptions="Fill" VerticalOptions="Fill" SemanticProperties.Description="Vencimento" />
+                            </Grid>
+                            <HorizontalStackLayout Grid.Column="1" Spacing="8" IsVisible="{Binding MostraJaPago}" VerticalOptions="Center"
+                                                   SemanticProperties.Description="{Binding RotuloJaPago}">
+                                <HorizontalStackLayout.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding AlternarJaPagoCommand}" />
+                                </HorizontalStackLayout.GestureRecognizers>
+                                <Border StrokeShape="Ellipse" WidthRequest="26" HeightRequest="26" Padding="0" StrokeThickness="2"
+                                        BackgroundColor="Transparent" VerticalOptions="Center"
+                                        Stroke="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding JaPago}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaDestaqueClaro}, Dark={StaticResource FolhaDestaqueEscuro}}" />
+                                            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaDestaqueClaro}, Dark={StaticResource FolhaDestaqueEscuro}}" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{x:Static vm:IconesCelular.Marcado}" IsVisible="{Binding JaPago}" Style="{StaticResource FolhaIcone}"
+                                           FontSize="18" TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource FolhaBotaoTexto}}" />
+                                </Border>
+                                <Label Text="{Binding RotuloJaPago}" Style="{StaticResource FolhaTexto}" VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                        </Grid>
 
-            <!-- Parcelado: total e parcela atual -->
-            <Grid IsVisible="{Binding MostraParcelas}" ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto">
-                <Label Text="Total de parcelas" />
-                <Entry Grid.Row="1" Text="{Binding TotalParcelasTexto}" Keyboard="Numeric" MaxLength="3" />
-                <Label Grid.Column="1" Text="Parcela atual" />
-                <Entry Grid.Column="1" Grid.Row="1" Text="{Binding ParcelaAtualTexto}" Keyboard="Numeric" MaxLength="3" />
+                        <BoxView Style="{StaticResource FolhaDivisor}" />
+
+                        <!-- Mais opções: repetição, data final, parcelas e observação -->
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" MinimumHeightRequest="44"
+                              SemanticProperties.Description="Mais opções">
+                            <Grid.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding AlternarMaisOpcoesCommand}" />
+                            </Grid.GestureRecognizers>
+                            <Label Text="{x:Static vm:IconesCelular.Ajustes}" Style="{StaticResource FolhaIconeSuave}" />
+                            <Label Grid.Column="1" Text="Mais opções" Style="{StaticResource FolhaTexto}" VerticalOptions="Center" />
+                            <Label Grid.Column="2" Text="{Binding GlifoMaisOpcoes}" Style="{StaticResource FolhaIconeSuave}" FontSize="26" />
+                        </Grid>
+
+                        <VerticalStackLayout IsVisible="{Binding MaisOpcoesAbertas}" Spacing="10">
+                            <Label Text="Repetição" Style="{StaticResource FolhaRotulo}" />
+                            <Border Style="{StaticResource FolhaCampo}">
+                                <views:SeletorSemLinha ItemsSource="{Binding Repeticoes}" SelectedIndex="{Binding RepeticaoIndice}"
+                                                       IsEnabled="{Binding PodeMudarTipo}" Style="{StaticResource FolhaSeletor}" />
+                            </Border>
+
+                            <!-- Fixo mensal: data final opcional -->
+                            <HorizontalStackLayout IsVisible="{Binding MostraDataFim}" Spacing="4">
+                                <CheckBox IsChecked="{Binding TemDataFim}" VerticalOptions="Center"
+                                          Color="{AppThemeBinding Light={StaticResource FolhaDestaqueClaro}, Dark={StaticResource FolhaDestaqueEscuro}}" />
+                                <Label Text="Tem data final" Style="{StaticResource FolhaTexto}" VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+                            <Border IsVisible="{Binding MostraDatePickerFim}" Style="{StaticResource FolhaCampo}">
+                                <views:DataSemLinha Date="{Binding DataFim}" Format="dd/MM/yyyy" Style="{StaticResource FolhaData}" />
+                            </Border>
+
+                            <!-- Parcelado: total e parcela atual -->
+                            <Grid IsVisible="{Binding MostraParcelas}" ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+                                <Label Text="Total de parcelas" Style="{StaticResource FolhaRotulo}" />
+                                <Border Grid.Row="1" Style="{StaticResource FolhaCampo}">
+                                    <views:EntradaSemLinha Text="{Binding TotalParcelasTexto}" Keyboard="Numeric" MaxLength="3"
+                                                           HorizontalTextAlignment="Center" Style="{StaticResource FolhaEntrada}" />
+                                </Border>
+                                <Label Grid.Column="1" Text="Parcela atual" Style="{StaticResource FolhaRotulo}" />
+                                <Border Grid.Column="1" Grid.Row="1" Style="{StaticResource FolhaCampo}">
+                                    <views:EntradaSemLinha Text="{Binding ParcelaAtualTexto}" Keyboard="Numeric" MaxLength="3"
+                                                           HorizontalTextAlignment="Center" Style="{StaticResource FolhaEntrada}" />
+                                </Border>
+                            </Grid>
+
+                            <Label Text="Observação" Style="{StaticResource FolhaRotulo}" />
+                            <Border Style="{StaticResource FolhaCampo}" StrokeShape="RoundRectangle 18" Padding="12,4">
+                                <views:EditorSemLinha Text="{Binding Observacao}" AutoSize="TextChanges" MaxLength="1000" Placeholder="Opcional"
+                                                      Style="{StaticResource FolhaEditor}" />
+                            </Border>
+                        </VerticalStackLayout>
+
+                        <!-- Fora de "Mais opções" para nunca ficar escondido -->
+                        <Label Text="{Binding ErroParcelas}" IsVisible="{Binding TemErroParcelas}" Style="{StaticResource FolhaErro}" />
+                        <Label Text="{Binding MensagemErro}" IsVisible="{Binding TemMensagemErro}" Style="{StaticResource FolhaErro}" />
+                    </VerticalStackLayout>
+                </ScrollView>
+
+                <!-- Salvar: fora da rolagem, sempre visível -->
+                <Grid x:Name="Rodape" Grid.Row="2">
+                    <Button Text="{Binding TextoSalvar}" Command="{Binding SalvarCommand}" Style="{StaticResource FolhaBotaoSalvar}" />
+                    <ActivityIndicator IsRunning="{Binding Salvando}" IsVisible="{Binding Salvando}" Color="{StaticResource FolhaBotaoTexto}"
+                                       HorizontalOptions="End" VerticalOptions="Center" Margin="0,0,18,0" WidthRequest="22" HeightRequest="22"
+                                       InputTransparent="True" />
+                </Grid>
             </Grid>
-            <Label Text="{Binding ErroParcelas}" IsVisible="{Binding TemErroParcelas}" FontSize="12" TextColor="#D13438" />
-
-            <HorizontalStackLayout IsVisible="{Binding MostraJaPago}" Spacing="4">
-                <CheckBox IsChecked="{Binding JaPago}" VerticalOptions="Center" />
-                <Label Text="{Binding RotuloJaPago}" VerticalOptions="Center" />
-            </HorizontalStackLayout>
-
-            <Label Text="Observação" />
-            <Editor Text="{Binding Observacao}" AutoSize="TextChanges" MaxLength="1000" Placeholder="Opcional" />
-
-            <Label Text="{Binding MensagemErro}" IsVisible="{Binding TemMensagemErro}" TextColor="#D13438" Margin="0,8,0,0" />
-
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,12,0,0">
-                <Button Text="Cancelar" Command="{Binding CancelarCommand}"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
-                        TextColor="{AppThemeBinding Light={StaticResource Black}, Dark={StaticResource White}}" />
-                <Button Grid.Column="1" Text="Salvar" Command="{Binding SalvarCommand}" />
-            </Grid>
-            <ActivityIndicator IsRunning="{Binding Salvando}" IsVisible="{Binding Salvando}" />
-        </VerticalStackLayout>
-    </ScrollView>
+        </Border>
+    </Grid>
 </ContentPage>

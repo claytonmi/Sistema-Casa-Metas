@@ -39,7 +39,10 @@ public static class MauiProgram
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
                 fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+                fonts.AddFont("MaterialIcons-Regular.otf", IconesCelular.Fonte); // Apache 2.0: Resources/Licencas
             });
+
+        ControlesFolha.Registrar();
 
         var caminho = Path.Combine(FileSystem.AppDataDirectory, ArquivoBanco);
         var s = builder.Services;

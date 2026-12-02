@@ -27,6 +27,43 @@
     <Color x:Key="Gray900">#212121</Color>
     <Color x:Key="Gray950">#141414</Color>
 
+    <!-- Formulário de lançamento (folha que sobe de baixo). Pares Claro/Escuro usados por AppThemeBinding em Styles.xaml. -->
+    <Color x:Key="FolhaFundoEscurecidoClaro">#73000000</Color>
+    <Color x:Key="FolhaFundoEscurecidoEscuro">#A6000000</Color>
+    <Color x:Key="FolhaSuperficieClaro">#FFFFFF</Color>
+    <Color x:Key="FolhaSuperficieEscuro">#1B2430</Color>
+    <Color x:Key="FolhaCampoClaro">#F1F4F8</Color>
+    <Color x:Key="FolhaCampoEscuro">#243042</Color>
+    <Color x:Key="FolhaSegmentoAtivoClaro">#FFFFFF</Color>
+    <Color x:Key="FolhaSegmentoAtivoEscuro">#34435A</Color>
+    <Color x:Key="FolhaBordaClaro">#DCE2EA</Color>
+    <Color x:Key="FolhaBordaEscuro">#2E3A4D</Color>
+    <Color x:Key="FolhaAlcaClaro">#C9D1DB</Color>
+    <Color x:Key="FolhaAlcaEscuro">#3A475B</Color>
+    <Color x:Key="FolhaTextoClaro">#111827</Color>
+    <Color x:Key="FolhaTextoEscuro">#FFFFFF</Color>
+    <Color x:Key="FolhaTextoSuaveClaro">#5B6675</Color>
+    <Color x:Key="FolhaTextoSuaveEscuro">#9AA6B2</Color>
+    <Color x:Key="FolhaDestaqueClaro">#2B9A5E</Color>
+    <Color x:Key="FolhaDestaqueEscuro">#9BE0B4</Color>
+    <Color x:Key="FolhaSelecaoClaro">#E2F5E9</Color>
+    <Color x:Key="FolhaSelecaoEscuro">#2C4A44</Color>
+    <Color x:Key="FolhaBotaoClaro">#8FD9AB</Color>
+    <Color x:Key="FolhaBotaoEscuro">#9BE0B4</Color>
+    <Color x:Key="FolhaBotaoTexto">#0F1720</Color>
+    <Color x:Key="FolhaBotaoDesabilitadoClaro">#E5E9EE</Color>
+    <Color x:Key="FolhaBotaoDesabilitadoEscuro">#2A3442</Color>
+    <Color x:Key="FolhaBotaoTextoDesabilitadoClaro">#8C96A3</Color>
+    <Color x:Key="FolhaBotaoTextoDesabilitadoEscuro">#6B7785</Color>
+    <Color x:Key="FolhaDespesaClaro">#C93C3C</Color>
+    <Color x:Key="FolhaDespesaEscuro">#F08A8A</Color>
+    <Color x:Key="FolhaRecebimentoClaro">#1E8A4F</Color>
+    <Color x:Key="FolhaRecebimentoEscuro">#9BE0B4</Color>
+    <Color x:Key="FolhaErroClaro">#C42B2F</Color>
+    <Color x:Key="FolhaErroEscuro">#FF9C9C</Color>
+    <Color x:Key="FolhaAvisoClaro">#A35F00</Color>
+    <Color x:Key="FolhaAvisoEscuro">#F5B85C</Color>
+
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
     <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>

@@ -15,7 +15,12 @@ public interface INavegacao
     Task NaUiAsync(Action acao);
     /// <summary>Abre uma tela por cima da aba atual (formulário, baixa); ela se fecha com <see cref="FecharAsync"/>.</summary>
     Task AbrirAsync(Func<Page> criar);
-    /// <summary>Fecha a tela aberta por <see cref="AbrirAsync"/>, se ela ainda for a do topo.</summary>
+    /// <summary>
+    /// Abre uma "folha" por cima de tudo (modal de fundo escurecido; a própria página anima a subida). Fecha com
+    /// <see cref="FecharAsync"/>.
+    /// </summary>
+    Task AbrirFolhaAsync(Func<Page> criar);
+    /// <summary>Fecha a tela aberta por <see cref="AbrirAsync"/> ou <see cref="AbrirFolhaAsync"/>, se ela ainda for a do topo.</summary>
     Task FecharAsync(Page pagina);
     /// <summary>Troca para a aba Lançamentos (quem chama aplica o filtro antes).</summary>
     Task IrParaLancamentosAsync();
@@ -67,10 +72,17 @@ public sealed class Navegacao(IServiceProvider servicos) : INavegacao
         await nav.PushAsync(criar());
     });
 
+    public Task AbrirFolhaAsync(Func<Page> criar) => MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+        if (Janela?.Page?.Navigation is not { } nav) return;
+        await nav.PushModalAsync(criar(), animated: false);
+    });
+
     public Task FecharAsync(Page pagina) => MainThread.InvokeOnMainThreadAsync(async () =>
     {
-        // Só tira a página se ela ainda for a do topo da pilha da aba (o Voltar pode já tê-la fechado).
-        if (pagina.Navigation.NavigationStack.LastOrDefault() == pagina) await pagina.Navigation.PopAsync();
+        // Só tira a página se ela ainda for a do topo da pilha (o Voltar pode já tê-la fechado).
+        if (pagina.Navigation.ModalStack.LastOrDefault() == pagina) await pagina.Navigation.PopModalAsync(animated: false);
+        else if (pagina.Navigation.NavigationStack.LastOrDefault() == pagina) await pagina.Navigation.PopAsync();
     });
 
     public Task IrParaLancamentosAsync() => MainThread.InvokeOnMainThreadAsync(async () =>

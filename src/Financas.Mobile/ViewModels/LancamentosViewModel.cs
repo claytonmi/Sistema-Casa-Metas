@@ -272,7 +272,7 @@ public partial class LancamentosViewModel : ObservableObject
     private async Task AbrirFormularioAsync(LancamentoFormularioViewModel form)
     {
         form.Concluido += (_, salvo) => { if (salvo) _ = CarregarAsync(); };
-        await _navegacao.AbrirAsync(() => new LancamentoFormularioPage(form));
+        await _navegacao.AbrirFolhaAsync(() => new LancamentoFormularioPage(form));
     }
 
     /// <summary>
