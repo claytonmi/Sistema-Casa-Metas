@@ -20,6 +20,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Financas.Sync\Financas.Sync.csproj" />
+    <ProjectReference Include="..\..\src\Financas.Application\Financas.Application.csproj" />
+    <ProjectReference Include="..\..\src\Financas.Infrastructure\Financas.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <!-- Banco de teste compartilhado com Financas.Application.Tests (mesmos arquivos, sem duplicar). -->
+  <ItemGroup>
+    <Compile Include="..\Financas.Application.Tests\Infra\BancoTeste.cs" Link="Infra\BancoTeste.cs" />
+    <Compile Include="..\Financas.Application.Tests\Infra\RelogioFalso.cs" Link="Infra\RelogioFalso.cs" />
+    <Compile Include="..\Financas.Application.Tests\Infra\UsuarioAtualTeste.cs" Link="Infra\UsuarioAtualTeste.cs" />
   </ItemGroup>
 
 </Project>

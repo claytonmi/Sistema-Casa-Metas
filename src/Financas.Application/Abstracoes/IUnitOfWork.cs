@@ -38,6 +38,8 @@ public interface ILancamentoRepository
     /// <summary>Lançamentos com vencimento no período (inclusive), com Categoria carregada.</summary>
     Task<List<Lancamento>> DoPeriodoAsync(DateOnly inicio, DateOnly fim);
     Task<List<Lancamento>> DaRecorrenciaAsync(Guid recorrenciaId);
+    /// <summary>Ocorrências geradas (nunca editadas), pendentes e não excluídas, de qualquer recorrência.</summary>
+    Task<List<Lancamento>> GeradosPendentesAsync();
     /// <summary>Pendentes com vencimento menor ou igual a data.</summary>
     Task<List<Lancamento>> PendentesAteAsync(DateOnly data);
     Task<bool> ExisteComCategoriaAsync(Guid categoriaId);

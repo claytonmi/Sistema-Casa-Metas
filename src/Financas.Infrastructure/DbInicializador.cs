@@ -1,5 +1,6 @@
 using Financas.Domain;
 using Financas.Domain.Entidades;
+using Financas.Infrastructure.Repositorios;
 using Financas.Infrastructure.Sincronizacao;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,7 +42,12 @@ public class DbInicializador(string caminhoBanco, PapelBanco papel, IRelogio? re
             await MigracaoV1.ExecutarSePendenteAsync(db, relogio ?? new RelogioEpoca());
 
             await SeedDados.AplicarAsync(db, papel);
-            if (papel == PapelBanco.Pc) await VersionarLegadoAsync(db);
+            if (papel == PapelBanco.Pc)
+            {
+                await VersionarLegadoAsync(db);
+                await EpocaBanco.GarantirAsync(caminhoBanco, new ConfiguracaoRepository(db));
+                await db.SaveChangesAsync();
+            }
         }
         catch (Exception ex)
         {

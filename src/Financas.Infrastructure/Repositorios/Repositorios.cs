@@ -34,6 +34,11 @@ internal class LancamentoRepository(FinancasDbContext db) : ILancamentoRepositor
             .OrderBy(l => l.DataVencimento).ThenBy(l => l.Descricao).ThenBy(l => l.Id)
             .ToListAsync();
 
+    public Task<List<Lancamento>> GeradosPendentesAsync() =>
+        db.Lancamentos
+            .Where(l => l.Gerado && l.Status == StatusLancamento.Pendente && l.RecorrenciaId != null)
+            .ToListAsync();
+
     public Task<List<Lancamento>> PendentesAteAsync(DateOnly data) =>
         db.Lancamentos.Include(l => l.Categoria).Include(l => l.Recorrencia)
             .Where(l => l.Status == StatusLancamento.Pendente && l.DataVencimento <= data)

@@ -3,6 +3,7 @@ using Financas.Application.Configuracoes;
 using Financas.Application.Lancamentos;
 using Financas.Application.Painel;
 using Financas.Application.Recorrencias;
+using Financas.Application.Sincronizacao;
 using Financas.Application.Usuarios;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,6 +26,8 @@ public static class DependencyInjection
         services.AddSingleton<UsuarioAtualService>();
         services.AddSingleton<IUsuarioAtual>(sp => sp.GetRequiredService<UsuarioAtualService>());
         services.AddSingleton<DispositivoService>();
+        services.AddSingleton<ServicoSincronizacaoPc>();
+        services.AddSingleton<VinculoService>();
         return services;
     }
 }

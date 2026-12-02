@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using Financas.Application.Abstracoes;
+using Financas.Application.Sincronizacao;
 using Financas.Domain;
 using Financas.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ namespace Financas.Infrastructure.Sincronizacao;
 /// </summary>
 public class CarimboSincronizacaoInterceptor(IRelogio relogio, IContextoSincronizacao contexto) : SaveChangesInterceptor
 {
-    public const string ChaveUltimaVersao = "Sync.UltimaVersao";
+    public const string ChaveUltimaVersao = ServicoSincronizacaoPc.ChaveUltimaVersao;
 
     private const string SqlGarantir = "INSERT OR IGNORE INTO Configuracoes (Chave, Valor) VALUES ($chave, '0')";
     private const string SqlAlocar =
