@@ -80,4 +80,116 @@ public class RecorrenciaServiceTests : IAsyncLifetime
         Assert.Equal(0, criadas);
         Assert.Equal(3, (await DatasAsync(recId)).Count);
     }
+
+    [Fact]
+    public async Task CriarFixoMensal_AlemDaJanela_CriaSoARegra_ECompletarJanelaGeraDepois()
+    {
+        var id = await _lancamentos.CriarAsync(new NovoLancamento(
+            TipoLancamento.Despesa, "Futuro", 100m, _cat, new DateOnly(2028, 6, 10), TipoRepeticao.FixoMensal));
+        Assert.Equal(0, id);
+
+        await using (var uow = await _banco.Fabrica.CriarAsync())
+        {
+            var recs = await uow.Recorrencias.AtivasEmAsync(_relogio.Hoje);
+            var rec = Assert.Single(recs);
+            Assert.Null(rec.GeradoAte);
+            Assert.Empty(await uow.Lancamentos.DaRecorrenciaAsync(rec.Id));
+        }
+
+        _relogio.Hoje = new DateOnly(2027, 7, 1);
+        Assert.Equal(1, await _svc.CompletarJanelaAsync());
+        await using var uow2 = await _banco.Fabrica.CriarAsync();
+        var r = Assert.Single(await uow2.Recorrencias.AtivasEmAsync(_relogio.Hoje));
+        Assert.Equal(new[] { new DateOnly(2028, 6, 10) }, await DatasAsync(r.Id));
+    }
+
+    // ---- Edição "este e os próximos" seguida de CompletarJanela (caminho principal de dados) ----
+
+    private async Task<(int rec, List<Financas.Domain.Entidades.Lancamento> itens)> BaseAsync()
+    {
+        var recId = await CriarFixoAsync();
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        var itens = await uow.Lancamentos.DaRecorrenciaAsync(recId);
+        await _lancamentos.DarBaixaAsync(itens[0].Id, new DateOnly(2026, 12, 10), 1000m);
+        await _lancamentos.DarBaixaAsync(itens[1].Id, new DateOnly(2027, 1, 10), 1000m);
+        return (recId, itens);
+    }
+
+    private async Task<List<Financas.Domain.Entidades.Lancamento>> TodosAsync()
+    {
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        return (await uow.Lancamentos.DoPeriodoAsync(new DateOnly(2026, 1, 1), new DateOnly(2030, 1, 1)))
+            .OrderBy(l => l.DataVencimento).ToList();
+    }
+
+    private async Task<(int antigaId, int novaId)> EditarMarcoAsync(List<Financas.Domain.Entidades.Lancamento> itens, int antigaId)
+    {
+        var marco = itens.Single(i => i.DataVencimento == new DateOnly(2027, 3, 10));
+        await new EdicaoService(_banco.Fabrica).EditarAsync(marco.Id,
+            new AlteracaoLancamento("Aluguel", 1300m, _cat, new DateOnly(2027, 3, 20), null), EscopoAlteracao.EsteEProximos);
+        var novaId = (await _lancamentos.ObterAsync(marco.Id))!.RecorrenciaId!.Value;
+        return (antigaId, novaId);
+    }
+
+    [Fact]
+    public async Task EditarEsteEProximos_DepoisCompletarJanela_UmaOcorrenciaPorMes_ComRegraCerta()
+    {
+        var (antiga, itens) = await BaseAsync();
+        var (_, nova) = await EditarMarcoAsync(itens, antiga);
+        Assert.NotEqual(antiga, nova);
+
+        _relogio.Hoje = new DateOnly(2027, 3, 15);
+        await _svc.CompletarJanelaAsync();
+
+        var todos = await TodosAsync();
+        var meses = todos.Select(l => (l.DataVencimento.Year, l.DataVencimento.Month)).ToList();
+        var esperados = Enumerable.Range(0, 15).Select(k => new DateOnly(2026, 12, 1).AddMonths(k))
+            .Select(d => (d.Year, d.Month)).ToList(); // dez/2026 .. fev/2028
+        Assert.Equal(esperados, meses);
+
+        foreach (var l in todos)
+        {
+            var d = l.DataVencimento;
+            if (d < new DateOnly(2027, 3, 1))
+            {
+                Assert.Equal(antiga, l.RecorrenciaId);
+                Assert.Equal(1000m, l.Valor);
+                Assert.Equal(10, d.Day);
+                Assert.Equal(d <= new DateOnly(2027, 1, 31) ? StatusLancamento.Pago : StatusLancamento.Pendente, l.Status);
+            }
+            else
+            {
+                Assert.Equal(nova, l.RecorrenciaId);
+                Assert.Equal(1300m, l.Valor);
+                Assert.Equal(20, d.Day);
+                Assert.Equal(StatusLancamento.Pendente, l.Status);
+            }
+        }
+        Assert.Contains(todos, l => l.DataVencimento == new DateOnly(2028, 2, 20) && l.RecorrenciaId == nova);
+        Assert.Contains(todos, l => l.DataVencimento == new DateOnly(2027, 12, 20) && l.RecorrenciaId == nova);
+    }
+
+    [Fact]
+    public async Task EditarEsteEProximos_ItemPagoDepoisDoCorte_FicaIntacto()
+    {
+        var (antiga, itens) = await BaseAsync();
+        var maio = itens.Single(i => i.DataVencimento == new DateOnly(2027, 5, 10));
+        await _lancamentos.DarBaixaAsync(maio.Id, new DateOnly(2027, 5, 10), 1000m);
+        var (_, nova) = await EditarMarcoAsync(itens, antiga);
+
+        _relogio.Hoje = new DateOnly(2027, 3, 15);
+        await _svc.CompletarJanelaAsync();
+
+        var todos = await TodosAsync();
+        Assert.Equal(15, todos.Count);
+        Assert.Equal(todos.Count, todos.Select(l => (l.DataVencimento.Year, l.DataVencimento.Month)).Distinct().Count());
+        var m = todos.Single(l => l.Id == maio.Id);
+        Assert.Equal(antiga, m.RecorrenciaId);
+        Assert.Equal(1000m, m.Valor);
+        Assert.Equal(new DateOnly(2027, 5, 10), m.DataVencimento);
+        Assert.Equal(StatusLancamento.Pago, m.Status);
+        var junho = todos.Single(l => l.DataVencimento.Month == 6 && l.DataVencimento.Year == 2027);
+        Assert.Equal(nova, junho.RecorrenciaId);
+        Assert.Equal(1300m, junho.Valor);
+    }
 }

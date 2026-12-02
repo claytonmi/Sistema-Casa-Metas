@@ -65,6 +65,28 @@ public class LancamentoServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task CriarFixoMensal_JaPago_VencimentoPassado_NaoMarcaOcorrenciaFutura()
+    {
+        var id = await _svc.CriarAsync(new NovoLancamento(
+            TipoLancamento.Despesa, "Internet", 100m, _catDespesa, new DateOnly(2026, 11, 25),
+            TipoRepeticao.FixoMensal, JaPago: true));
+        await using var uow = await _banco.Fabrica.CriarAsync();
+        var primeiro = (await uow.Lancamentos.ObterAsync(id))!;
+        var itens = await uow.Lancamentos.DaRecorrenciaAsync(primeiro.RecorrenciaId!.Value);
+        Assert.Equal(new DateOnly(2026, 12, 25), primeiro.DataVencimento);
+        Assert.Equal(StatusLancamento.Pendente, primeiro.Status);
+        Assert.All(itens, i => Assert.Equal(StatusLancamento.Pendente, i.Status));
+    }
+
+    [Fact]
+    public async Task CriarParcelado_ValorDaParcelaMenorQueUmCentavo_Falha()
+    {
+        var ex = await Assert.ThrowsAsync<RegraNegocioException>(
+            () => _svc.CriarAsync(Despesa(TipoRepeticao.Parcelado, total: 10) with { Valor = 0.05m }));
+        Assert.Equal("O valor de cada parcela deve ser de pelo menos R$ 0,01.", ex.Message);
+    }
+
+    [Fact]
     public async Task CriarParcelado_ParcelaAtualMaiorQueTotal_Falha()
         => await Assert.ThrowsAsync<RegraNegocioException>(
             () => _svc.CriarAsync(Despesa(TipoRepeticao.Parcelado, total: 10, atual: 11)));

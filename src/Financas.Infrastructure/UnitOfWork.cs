@@ -25,7 +25,8 @@ internal class UnitOfWork(FinancasDbContext db) : IUnitOfWork
         }
         catch
         {
-            await transacao.RollbackAsync();
+            try { await transacao.RollbackAsync(); }
+            catch { /* a exceção original é a que importa */ }
             throw;
         }
     }

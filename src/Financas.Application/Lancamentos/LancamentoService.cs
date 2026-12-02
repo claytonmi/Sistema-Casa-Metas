@@ -7,6 +7,11 @@ namespace Financas.Application.Lancamentos;
 
 public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
 {
+    /// <summary>
+    /// Cria o lançamento (e, se houver repetição, a regra e as ocorrências). Retorna o Id do primeiro lançamento
+    /// gerado, ou 0 quando nada foi gerado agora: um fixo mensal que começa a mais de 12 meses da data atual
+    /// cria só a regra, e <c>RecorrenciaService.CompletarJanelaAsync</c> gera as ocorrências quando entrarem na janela.
+    /// </summary>
     public async Task<int> CriarAsync(NovoLancamento n)
     {
         var descricao = ValidarDescricao(n.Descricao);
@@ -17,6 +22,8 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
         {
             if (n.TotalParcelas is not (>= 2 and <= 360))
                 throw new RegraNegocioException("O número de parcelas deve estar entre 2 e 360.");
+            if (GeradorOcorrencias.ValorBaseParcela(valor, n.TotalParcelas.Value) < 0.01m)
+                throw new RegraNegocioException("O valor de cada parcela deve ser de pelo menos R$ 0,01.");
             if (n.ParcelaAtual < 1 || n.ParcelaAtual > n.TotalParcelas)
                 throw new RegraNegocioException("A parcela atual deve estar entre 1 e o total de parcelas.");
         }
@@ -65,12 +72,17 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
                     : GeradorOcorrencias.GerarParcelas(rec, valor, n.ParcelaAtual, n.DataVencimento));
             }
 
-            if (itens.Count == 0)
+            // Fixo mensal que começa depois da janela de 12 meses: só a regra é criada (zero ocorrências).
+            var alemDaJanela = n.Repeticao == TipoRepeticao.FixoMensal
+                && n.DataVencimento.Year * 12 + n.DataVencimento.Month > relogio.Hoje.Year * 12 + relogio.Hoje.Month + 11;
+            if (itens.Count == 0 && !alemDaJanela)
                 throw new RegraNegocioException("Nenhum lançamento foi gerado para o período informado.");
 
             foreach (var item in itens) item.Observacao = observacao;
 
-            if (n.JaPago && itens.Count > 0)
+            // Só a ocorrência que o usuário informou pode nascer paga; num fixo vencido a geração começa no mês
+            // atual, e itens[0] seria uma ocorrência futura.
+            if (n.JaPago && itens.Count > 0 && itens[0].DataVencimento == n.DataVencimento)
             {
                 var primeiro = itens[0];
                 primeiro.Status = StatusLancamento.Pago;
@@ -81,7 +93,7 @@ public class LancamentoService(IUnitOfWorkFactory fabrica, IRelogio relogio)
             uow.Lancamentos.AdicionarVarios(itens);
         });
 
-        return itens.OrderBy(i => i.DataVencimento).First().Id;
+        return itens.Count == 0 ? 0 : itens.OrderBy(i => i.DataVencimento).First().Id;
     }
 
     internal static string ValidarDescricao(string? descricao)
