@@ -59,7 +59,7 @@ internal static class MigracaoV1
     private static async Task CopiarAsync(FinancasDbContext db, DateTime agora,
         List<object[]> linhasCat, List<object[]> linhasRec, List<object[]> linhasLanc)
     {
-        var dono = await db.Usuarios.IgnoreQueryFilters().OrderBy(u => u.Versao).FirstOrDefaultAsync();
+        var dono = await db.Usuarios.IgnoreQueryFilters().Where(u => !u.Excluido).OrderBy(u => u.Versao).FirstOrDefaultAsync();
         if (dono is null)
         {
             dono = new Usuario { Id = Guid.NewGuid(), Nome = "", AlteradoEm = agora };
@@ -81,21 +81,24 @@ internal static class MigracaoV1
         // O RecorrenciaOrigemId só é remapeado depois que todos os Ids novos existem.
         var recorrencias = new Dictionary<int, Guid>();
         var tiposRec = new Dictionary<Guid, TipoRecorrencia>();
+        var regras = new List<Recorrencia>();
         foreach (var l in linhasRec) recorrencias[Int(l[0])] = Guid.NewGuid();
         foreach (var l in linhasRec)
         {
             var id = recorrencias[Int(l[0])];
             var tipo = Enum.Parse<TipoRecorrencia>((string)l[1]);
             tiposRec[id] = tipo;
-            db.Recorrencias.Add(new Recorrencia
+            var regra = new Recorrencia
             {
                 Id = id, Tipo = tipo, TipoLancamento = Enum.Parse<TipoLancamento>((string)l[2]),
                 Descricao = (string)l[3], Valor = Centavos(l[4]), CategoriaId = categorias[Int(l[5])],
                 DataInicio = Data(l[6]), DiaVencimento = Int(l[7]), DataFim = DataOuNulo(l[8]),
                 TotalParcelas = IntOuNulo(l[9]), GeradoAte = DataOuNulo(l[10]),
-                RecorrenciaOrigemId = l[11] is DBNull ? null : recorrencias[Int(l[11])],
+                RecorrenciaOrigemId = l[11] is not DBNull && recorrencias.TryGetValue(Int(l[11]), out var origem) ? origem : null, // v1 não tinha FK: órfã vira null
                 UsuarioId = dono.Id, AlteradoEm = agora,
-            });
+            };
+            db.Recorrencias.Add(regra);
+            regras.Add(regra);
         }
 
         var usados = new HashSet<Guid>();
@@ -128,6 +131,26 @@ internal static class MigracaoV1
                 NumeroParcela = numeroParcela, Observacao = l[10] is DBNull ? null : (string)l[10],
                 UsuarioId = dono.Id, AlteradoEm = agora, Gerado = false,
             });
+        }
+
+        // Na v1, "excluir só este" apagava a linha e mover de mês não guardava a origem: o espaço da competência
+        // ficaria vazio e o gerador recriaria o mês. Uma lápide (excluída) no Id da competência impede isso.
+        foreach (var r in regras.Where(r => r.Tipo == TipoRecorrencia.FixoMensal && r.GeradoAte is not null))
+        {
+            var fim = r.DataFim is { } f && f < r.GeradoAte ? f : r.GeradoAte!.Value;
+            var mes = new DateOnly(r.DataInicio.Year, r.DataInicio.Month, 1);
+            for (; mes <= fim; mes = mes.AddMonths(1))
+            {
+                var id = IdDeterministico.Ocorrencia(r.Id, mes);
+                if (!usados.Add(id)) continue;
+                db.Lancamentos.Add(new Lancamento
+                {
+                    Id = id, Tipo = r.TipoLancamento, Descricao = r.Descricao, Valor = r.Valor, CategoriaId = r.CategoriaId,
+                    DataVencimento = Datas.NoDia(mes.Year, mes.Month, r.DiaVencimento), Status = StatusLancamento.Pendente,
+                    RecorrenciaId = r.Id, UsuarioId = dono.Id, AlteradoEm = agora, Gerado = false,
+                    Excluido = true, Intencao = IntencaoAlteracao.Exclusao,
+                });
+            }
         }
 
         await db.SaveChangesAsync(); // o interceptor reaproveita a transação aberta por quem chamou

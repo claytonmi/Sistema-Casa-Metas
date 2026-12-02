@@ -1,5 +1,6 @@
 using Financas.Domain;
 using Financas.Domain.Entidades;
+using Financas.Application.Recorrencias;
 using Financas.Domain.Regras;
 using Financas.Infrastructure;
 using Financas.Application.Tests.Infra;
@@ -50,7 +51,7 @@ public class MigracaoV1Tests
             INSERT INTO Recorrencias (Id, Tipo, TipoLancamento, Descricao, Valor, CategoriaId, DataInicio, DiaVencimento, DataFim, TotalParcelas, GeradoAte, RecorrenciaOrigemId)
               VALUES (1, 'FixoMensal', 'Despesa', 'Aluguel', 150050, 1, '2026-10-01', 10, '2026-11-30', NULL, '2026-11-01', NULL);
             INSERT INTO Recorrencias (Id, Tipo, TipoLancamento, Descricao, Valor, CategoriaId, DataInicio, DiaVencimento, DataFim, TotalParcelas, GeradoAte, RecorrenciaOrigemId)
-              VALUES (2, 'FixoMensal', 'Despesa', 'Aluguel novo', 170000, 1, '2026-12-01', 10, NULL, NULL, '2026-12-01', 1);
+              VALUES (2, 'FixoMensal', 'Despesa', 'Aluguel novo', 170000, 1, '2026-12-01', 10, NULL, NULL, NULL, 1);
             -- Parcelado 3x
             INSERT INTO Recorrencias (Id, Tipo, TipoLancamento, Descricao, Valor, CategoriaId, DataInicio, DiaVencimento, DataFim, TotalParcelas, GeradoAte, RecorrenciaOrigemId)
               VALUES (3, 'Parcelado', 'Despesa', 'Geladeira', 33333, 1, '2026-10-05', 5, NULL, 3, NULL, NULL);
@@ -218,6 +219,81 @@ public class MigracaoV1Tests
             Assert.Equal(8, Escalar<int>(caminho, "SELECT COUNT(*) FROM Lancamentos"));
             Assert.Equal(2, Escalar<int>(caminho, "SELECT COUNT(*) FROM Categorias"));
             Assert.Equal(0, Escalar<int>(caminho, "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'V1\\_%' ESCAPE '\\'"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { Directory.Delete(pasta, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    private static async Task<(BancoTeste Banco, Guid RecId)> BancoFixoComBuracosAsync()
+    {
+        var banco = await BancoTeste.CriarAsync(inicializar: false);
+        await using (var db = Abrir(banco.Caminho))
+            await db.GetService<IMigrator>().MigrateAsync(MigrationInicial);
+        const string colunas = "(Id, Tipo, Descricao, Valor, CategoriaId, DataVencimento, Status, DataPagamento, ValorPago, RecorrenciaId, NumeroParcela, Observacao)";
+        Sql(banco.Caminho, $"""
+            INSERT INTO Categorias (Id, Nome, Tipo, Cor, Ativa) VALUES (1, 'Mercado', 'Despesa', '#81C784', 1);
+            INSERT INTO Recorrencias (Id, Tipo, TipoLancamento, Descricao, Valor, CategoriaId, DataInicio, DiaVencimento, DataFim, TotalParcelas, GeradoAte, RecorrenciaOrigemId)
+              VALUES (1, 'FixoMensal', 'Despesa', 'Internet', 10000, 1, '2026-01-01', 10, NULL, NULL, '2026-06-01', NULL);
+            INSERT INTO Lancamentos {colunas} VALUES (1, 'Despesa', 'Internet', 10000, 1, '2026-01-10', 'Pendente', NULL, NULL, 1, NULL, NULL);
+            INSERT INTO Lancamentos {colunas} VALUES (2, 'Despesa', 'Internet', 10000, 1, '2026-02-10', 'Pendente', NULL, NULL, 1, NULL, NULL);
+            INSERT INTO Lancamentos {colunas} VALUES (3, 'Despesa', 'Internet', 10000, 1, '2026-05-10', 'Pendente', NULL, NULL, 1, NULL, NULL);
+            INSERT INTO Lancamentos {colunas} VALUES (4, 'Despesa', 'Internet', 10000, 1, '2026-05-20', 'Pendente', NULL, NULL, 1, NULL, NULL);
+            INSERT INTO Lancamentos {colunas} VALUES (5, 'Despesa', 'Internet', 10000, 1, '2026-06-10', 'Pendente', NULL, NULL, 1, NULL, NULL);
+            """);
+        banco.Relogio.AgoraUtcFixo = Agora;
+        await banco.InicializarAsync();
+        await using var d = Abrir(banco.Caminho);
+        return (banco, (await d.Recorrencias.SingleAsync()).Id);
+    }
+
+    [Fact]
+    public async Task BancoV1_MesesExcluidosOuMovidosNaoSaoRegeradosNoCelular()
+    {
+        var (banco, recId) = await BancoFixoComBuracosAsync();
+        await using var _ = banco;
+        // Mar foi excluído e abr foi movido para mai na v1.
+        Sql(banco.Caminho, "UPDATE Recorrencias SET GeradoAte = NULL"); // o celular recebe a regra sem GeradoAte
+        banco.Relogio.Hoje = new DateOnly(2026, 1, 15);
+
+        await new RecorrenciaService(banco.Fabrica, banco.Relogio).CompletarJanelaAsync();
+
+        await using var db = Abrir(banco.Caminho);
+        var todos = await db.Lancamentos.IgnoreQueryFilters().Where(l => l.DataVencimento < new DateOnly(2026, 7, 1)).ToListAsync();
+        foreach (var mes in new[] { 3, 4 })
+        {
+            var doMes = Assert.Single(todos, l => l.DataVencimento.Month == mes);
+            Assert.True(doMes.Excluido);
+            Assert.Equal(IntencaoAlteracao.Exclusao, doMes.Intencao);
+            Assert.Equal(IdDeterministico.Ocorrencia(recId, new DateOnly(2026, mes, 1)), doMes.Id);
+            Assert.Equal(new DateOnly(2026, mes, 10), doMes.DataVencimento);
+            Assert.True(doMes.Versao > 0);
+        }
+        // Visíveis por mês inalterados.
+        var visiveis = todos.Where(l => !l.Excluido).GroupBy(l => l.DataVencimento.Month).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(new Dictionary<int, int> { [1] = 1, [2] = 1, [5] = 2, [6] = 1 }, visiveis);
+        // O resto da janela (jul a dez, e jan do ano seguinte) foi gerado normalmente.
+        Assert.True(await db.Lancamentos.CountAsync(l => l.DataVencimento >= new DateOnly(2026, 7, 1)) >= 6);
+    }
+
+    [Fact]
+    public async Task BancoV1_OrigemOrfa_ViraNulaENaoQuebraAInicializacao()
+    {
+        var pasta = Path.Combine(Path.GetTempPath(), "financas-teste-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(pasta);
+        try
+        {
+            var caminho = Path.Combine(pasta, "financas.db");
+            await CriarBancoV1Async(caminho);
+            Sql(caminho, "UPDATE Recorrencias SET RecorrenciaOrigemId = 999 WHERE Id = 2");
+
+            await new DbInicializador(caminho, PapelBanco.Pc, new RelogioFalso(new DateOnly(2026, 12, 1)) { AgoraUtcFixo = Agora }).InicializarAsync();
+
+            await using var db = Abrir(caminho);
+            Assert.Null((await db.Recorrencias.SingleAsync(r => r.Descricao == "Aluguel novo")).RecorrenciaOrigemId);
+            Assert.Equal(3, await db.Recorrencias.CountAsync());
         }
         finally
         {
