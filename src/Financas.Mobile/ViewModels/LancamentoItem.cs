@@ -10,8 +10,6 @@ namespace Financas.Mobile.ViewModels;
 /// </summary>
 public sealed class LancamentoItem(ItemLancamento dados, ICommand abrir)
 {
-    private static readonly Color Verde = Color.FromArgb("#2E9E5B");
-    private static readonly Color Vermelho = Color.FromArgb("#D13438");
     private static readonly Color Cinza = Color.FromArgb("#808080");
 
     public ItemLancamento Dados { get; } = dados;
@@ -25,7 +23,7 @@ public sealed class LancamentoItem(ItemLancamento dados, ICommand abrir)
     public string CategoriaNome => Dados.CategoriaNome;
     public Color CorCategoria { get; } = Color.TryParse(dados.CategoriaCor, out var cor) ? cor : Cinza;
     public string ValorTexto => Dados.ValorTexto;
-    public Color CorValor => Dados.Tipo == TipoLancamento.Recebimento ? Verde : Vermelho;
+    public bool Recebimento => Dados.Tipo == TipoLancamento.Recebimento;
     public string Detalhe => Dados.Detalhe;
     public bool Vencido => Dados.Vencido;
     public string? Por => Dados.Por;

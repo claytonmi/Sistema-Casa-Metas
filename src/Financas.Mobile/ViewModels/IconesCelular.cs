@@ -18,6 +18,11 @@ public static class IconesCelular
     public const string Expandir = "";      // expand_more
     public const string Recolher = "";      // expand_less
     public const string Marcado = "";       // check
+    public const string Inicio = "\uE88A";   // home
+    public const string Lancamentos = "\uE8B0"; // receipt
+    public const string Anterior = "\uE5CB"; // chevron_left
+    public const string Proximo = "\uE5CC";  // chevron_right
+    public const string Sincronizar = "\uE627"; // sync
 
     /// <summary>null = sem desenho (a tela mostra a bolinha com a cor da categoria).</summary>
     public static string? DaCategoria(IconeCategoria icone) => icone switch

@@ -57,6 +57,7 @@ public partial class InicioViewModel : ObservableObject
 
     public ObservableCollection<CardResumo> Cards { get; } = [];
     public ObservableCollection<GraficoCelular> Graficos { get; } = [];
+    public IAsyncRelayCommand NovoLancamentoCommand => _lancamentos.NovoCommand;
 
     public int Ano { get; private set; }
     public int Mes { get; private set; }
@@ -104,7 +105,11 @@ public partial class InicioViewModel : ObservableObject
 
             var tema = _tema.Atual;
             Cards.Clear();
-            foreach (var c in InicioCelular.Cards(dados.Resumo)) Cards.Add(c);
+            foreach (var c in InicioCelular.Cards(dados.Resumo))
+            {
+                if (c.Titulo == "Saldo") Cards.Insert(0, c);
+                else Cards.Add(c);
+            }
 
             TextoVencidas = InicioCelular.TextoVencidas(dados.Alertas.QtdVencidas);
             TemVencidas = TextoVencidas is not null;

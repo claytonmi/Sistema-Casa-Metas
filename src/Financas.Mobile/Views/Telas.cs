@@ -1,3 +1,4 @@
+using Microsoft.Maui.Controls.Shapes;
 using ZXing.Net.Maui;
 using ZXing.Net.Maui.Controls;
 
@@ -13,10 +14,15 @@ public sealed class CarregandoPage : ContentPage
 /// <summary>Erro ao abrir o banco: o app não segue sem ele.</summary>
 public sealed class FalhaPage : ContentPage
 {
-    public FalhaPage(string mensagem) => Content = new Label
+    public FalhaPage(string mensagem)
     {
-        Text = mensagem, Margin = 24, VerticalOptions = LayoutOptions.Center, HorizontalTextAlignment = TextAlignment.Center
-    };
+        SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
+        var texto = new Label { Text = mensagem };
+        texto.SetDynamicResource(StyleProperty, "FolhaTexto");
+        var cartao = new Border { Content = texto, Margin = 20, VerticalOptions = LayoutOptions.Center };
+        cartao.SetDynamicResource(StyleProperty, "AppCartao");
+        Content = cartao;
+    }
 }
 
 /// <summary>Modal "Sincronizando…": cobre abas e botões e ignora o botão Voltar até a sincronização terminar.</summary>
@@ -25,15 +31,23 @@ public sealed class SincronizandoPage : ContentPage
     public SincronizandoPage()
     {
         BackgroundColor = Color.FromRgba(0, 0, 0, 0.6);
-        Content = new VerticalStackLayout
+        var cartao = new Border
         {
-            Spacing = 16, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center,
-            Children =
+            VerticalOptions = LayoutOptions.Center,
+            HorizontalOptions = LayoutOptions.Center,
+            Padding = new Thickness(28, 22),
+            Content = new VerticalStackLayout
             {
-                new ActivityIndicator { IsRunning = true, Color = Colors.White },
-                new Label { Text = "Sincronizando…", TextColor = Colors.White, FontSize = 18 }
+                Spacing = 12,
+                Children =
+                {
+                    new ActivityIndicator { IsRunning = true },
+                    new Label { Text = "Sincronizando…", FontSize = 16, FontAttributes = FontAttributes.Bold }
+                }
             }
         };
+        cartao.SetDynamicResource(StyleProperty, "AppCartao");
+        Content = cartao;
     }
 
     protected override bool OnBackButtonPressed() => true;
@@ -50,6 +64,7 @@ public sealed class LerQrPage : ContentPage
     public LerQrPage()
     {
         Title = "Ler QR do computador";
+        SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
         _camera = new CameraBarcodeReaderView
         {
             Options = new BarcodeReaderOptions { Formats = BarcodeFormat.QrCode, AutoRotate = true, Multiple = false },
@@ -57,19 +72,34 @@ public sealed class LerQrPage : ContentPage
         };
         _camera.BarcodesDetected += Detectou;
 
-        var cancelar = new Button { Text = "Cancelar", Margin = 16 };
+        var cancelar = new Button { Text = "Cancelar" };
+        cancelar.SetDynamicResource(StyleProperty, "AppBotaoSecundario");
         cancelar.Clicked += async (_, _) => await FecharAsync(null);
 
         var grade = new Grid
         {
+            Padding = 16,
+            RowSpacing = 12,
             RowDefinitions = [new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto)]
         };
-        grade.Add(new Label
+        var cabecalho = new Label
         {
-            Text = "Aponte para o QR que aparece no computador, em Configurações → Família → Adicionar celular.",
-            Margin = 16, HorizontalTextAlignment = TextAlignment.Center
-        }, 0, 0);
-        grade.Add(_camera, 0, 1);
+            Text = "Aponte a câmera para o QR do computador.",
+            HorizontalTextAlignment = TextAlignment.Center
+        };
+        cabecalho.SetDynamicResource(StyleProperty, "FolhaTitulo");
+        var guia = new Border
+        {
+            Stroke = new SolidColorBrush(Colors.White),
+            StrokeThickness = 2,
+            StrokeShape = new RoundRectangle { CornerRadius = 20 },
+            WidthRequest = 160, HeightRequest = 160,
+            HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
+            InputTransparent = true
+        };
+        var visor = new Grid { Children = { _camera, guia } };
+        grade.Add(cabecalho, 0, 0);
+        grade.Add(visor, 0, 1);
         grade.Add(cancelar, 0, 2);
         Content = grade;
     }

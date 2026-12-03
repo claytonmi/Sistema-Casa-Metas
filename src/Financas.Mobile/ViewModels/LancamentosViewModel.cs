@@ -184,6 +184,7 @@ public partial class LancamentosViewModel : ObservableObject
     [RelayCommand]
     private Task NovoAsync() => ExecutarAsync("Lancamentos.Novo", async () =>
     {
+        if (_usuarioPresente is null && !_status.SomenteLeitura) await CarregarAsync();
         if (!Permissoes.PodeLancar)
         {
             await _dialogos.AvisarAsync("Novo lançamento", Permissoes.Dica ?? SincronizadorCelular.MensagemErroInesperado);

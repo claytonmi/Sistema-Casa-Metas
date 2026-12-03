@@ -3,10 +3,21 @@
        xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
        xmlns:views="clr-namespace:Financas.Mobile.Views"
+       xmlns:vm="clr-namespace:Financas.Mobile.ViewModels"
        Title="Casa &amp; Metas">
     <!-- O botão ⟳ fica na barra de status de cada aba (topo); as abas são Início e Lançamentos. -->
     <TabBar>
-        <ShellContent Title="Início" Route="inicio" ContentTemplate="{DataTemplate views:InicioPage}" />
-        <ShellContent Title="Lançamentos" Route="lancamentos" ContentTemplate="{DataTemplate views:LancamentosPage}" />
+        <ShellContent Title="Início" Route="inicio" ContentTemplate="{DataTemplate views:InicioPage}">
+            <ShellContent.Icon>
+                <FontImageSource FontFamily="MaterialIcons" Glyph="{x:Static vm:IconesCelular.Inicio}" Size="24"
+                                 Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+            </ShellContent.Icon>
+        </ShellContent>
+        <ShellContent Title="Lançamentos" Route="lancamentos" ContentTemplate="{DataTemplate views:LancamentosPage}">
+            <ShellContent.Icon>
+                <FontImageSource FontFamily="MaterialIcons" Glyph="{x:Static vm:IconesCelular.Lancamentos}" Size="24"
+                                 Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+            </ShellContent.Icon>
+        </ShellContent>
     </TabBar>
 </Shell>

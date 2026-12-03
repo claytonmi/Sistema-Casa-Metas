@@ -8,29 +8,30 @@
              Shell.TabBarIsVisible="False">
     <Grid RowDefinitions="Auto,*,Auto">
         <VerticalStackLayout Padding="16,12,16,4" Spacing="4">
-            <Label Text="Escolha os gráficos do Início e a ordem deles. Vale só para este celular." FontSize="13"
-                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
-            <Label Text="{Binding MensagemErro}" IsVisible="{Binding TemMensagemErro}" TextColor="#D13438" />
+            <Label Text="Escolha os gráficos do Início e a ordem deles. Vale só para este celular." Style="{StaticResource FolhaTextoSuave}" />
+            <Label Text="{Binding MensagemErro}" IsVisible="{Binding TemMensagemErro}" Style="{StaticResource FolhaErro}" />
         </VerticalStackLayout>
 
         <ScrollView Grid.Row="1">
-            <VerticalStackLayout Padding="8,0" BindableLayout.ItemsSource="{Binding Itens}">
+            <VerticalStackLayout Padding="16,8" Spacing="8" BindableLayout.ItemsSource="{Binding Itens}">
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="vm:ItemPersonalizar">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" Padding="0,2">
-                            <CheckBox IsChecked="{Binding Visivel}" VerticalOptions="Center" />
-                            <Label Grid.Column="1" Text="{Binding Titulo}" VerticalOptions="Center">
-                                <Label.GestureRecognizers>
-                                    <TapGestureRecognizer Tapped="AoTocarTitulo" />
-                                </Label.GestureRecognizers>
-                            </Label>
-                            <Button Grid.Column="2" Text="↑" Padding="0" WidthRequest="44" HeightRequest="44" Margin="4,0"
-                                    Command="{Binding Dono.SubirCommand}" CommandParameter="{Binding .}" IsEnabled="{Binding PodeSubir}"
-                                    SemanticProperties.Description="Subir" />
-                            <Button Grid.Column="3" Text="↓" Padding="0" WidthRequest="44" HeightRequest="44"
-                                    Command="{Binding Dono.DescerCommand}" CommandParameter="{Binding .}" IsEnabled="{Binding PodeDescer}"
-                                    SemanticProperties.Description="Descer" />
-                        </Grid>
+                        <Border Style="{StaticResource AppCartao}" Padding="4,6,8,6">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
+                                <CheckBox IsChecked="{Binding Visivel}" VerticalOptions="Center" SemanticProperties.Description="{Binding Titulo}" />
+                                <Label Grid.Column="1" Text="{Binding Titulo}" Style="{StaticResource FolhaTexto}" VerticalOptions="Center">
+                                    <Label.GestureRecognizers>
+                                        <TapGestureRecognizer Tapped="AoTocarTitulo" />
+                                    </Label.GestureRecognizers>
+                                </Label>
+                                <Button Grid.Column="2" Text="{x:Static vm:IconesCelular.SetaCima}" Style="{StaticResource AppBotaoIcone}"
+                                        Command="{Binding Dono.SubirCommand}" CommandParameter="{Binding .}" IsEnabled="{Binding PodeSubir}"
+                                        SemanticProperties.Description="Subir" />
+                                <Button Grid.Column="3" Text="{x:Static vm:IconesCelular.SetaBaixo}" Style="{StaticResource AppBotaoIcone}"
+                                        Command="{Binding Dono.DescerCommand}" CommandParameter="{Binding .}" IsEnabled="{Binding PodeDescer}"
+                                        SemanticProperties.Description="Descer" />
+                            </Grid>
+                        </Border>
                     </DataTemplate>
                 </BindableLayout.ItemTemplate>
             </VerticalStackLayout>
@@ -38,14 +39,10 @@
 
         <VerticalStackLayout Grid.Row="2" Padding="16,8,16,16" Spacing="8">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                <Button Text="Cancelar" Command="{Binding CancelarCommand}"
-                        BackgroundColor="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
-                        TextColor="{AppThemeBinding Light={StaticResource Black}, Dark={StaticResource White}}" />
-                <Button Grid.Column="1" Text="Salvar" Command="{Binding SalvarCommand}" />
+                <Button Text="Cancelar" Command="{Binding CancelarCommand}" Style="{StaticResource AppBotaoSecundario}" />
+                <Button Grid.Column="1" Text="Salvar" Command="{Binding SalvarCommand}" Style="{StaticResource FolhaBotaoSalvar}" />
             </Grid>
-            <Button Text="Restaurar padrão" Command="{Binding RestaurarPadraoCommand}"
-                    BackgroundColor="Transparent"
-                    TextColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}" />
+            <Button Text="Restaurar padrão" Command="{Binding RestaurarPadraoCommand}" Style="{StaticResource AppBotaoSecundario}" />
             <ActivityIndicator IsRunning="{Binding Salvando}" IsVisible="{Binding Salvando}" />
         </VerticalStackLayout>
     </Grid>

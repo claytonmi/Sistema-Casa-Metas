@@ -5,12 +5,16 @@
 
     <!-- Note: For Android please see also Platforms\Android\Resources\values\colors.xml -->
 
-    <Color x:Key="Primary">#512BD4</Color>
-    <Color x:Key="PrimaryDark">#ac99ea</Color>
-    <Color x:Key="PrimaryDarkText">#242424</Color>
-    <Color x:Key="Secondary">#DFD8F7</Color>
-    <Color x:Key="SecondaryDarkText">#9880e5</Color>
-    <Color x:Key="Tertiary">#2B0B98</Color>
+    <Color x:Key="Primary">#176644</Color>
+    <Color x:Key="PrimaryDark">#9BE0B4</Color>
+    <Color x:Key="PrimaryDarkText">#0F1720</Color>
+    <Color x:Key="Secondary">#E2F5E9</Color>
+    <Color x:Key="SecondaryDarkText">#CBE6D8</Color>
+    <Color x:Key="Tertiary">#115038</Color>
+    <Color x:Key="AppFundoClaro">#F4F7F6</Color>
+    <Color x:Key="AppFundoEscuro">#101821</Color>
+    <Color x:Key="AppSaldoClaro">#E2F5E9</Color>
+    <Color x:Key="AppSaldoEscuro">#203B35</Color>
 
     <Color x:Key="White">White</Color>
     <Color x:Key="Black">Black</Color>

@@ -8,47 +8,57 @@
              xmlns:lvc="clr-namespace:LiveChartsCore.SkiaSharpView.Maui;assembly=LiveChartsCore.SkiaSharpView.Maui"
              x:Class="Financas.Mobile.Views.InicioPage"
              x:DataType="vm:InicioViewModel"
-             Title="Início">
-    <Grid RowDefinitions="Auto,Auto,*">
-        <views:BarraStatusView />
+             Title="Início"
+             SafeAreaEdges="Container"
+             Shell.NavBarIsVisible="False">
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+        <Label Text="Casa &amp; Metas" Style="{StaticResource FolhaTitulo}" FontSize="28"
+               Margin="16,14,16,12" SemanticProperties.HeadingLevel="Level1" />
+        <views:BarraStatusView Grid.Row="1" />
 
-        <!-- ‹ mês › e Personalizar -->
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Padding="8,4">
-            <Button Text="‹" FontSize="22" Padding="12,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
-                    Command="{Binding MesAnteriorCommand}" SemanticProperties.Description="Mês anterior" />
-            <Label Grid.Column="1" Text="{Binding TituloMes}" FontSize="18" FontAttributes="Bold"
-                   HorizontalOptions="Center" VerticalOptions="Center" />
-            <Button Grid.Column="2" Text="›" FontSize="22" Padding="12,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
-                    Command="{Binding ProximoMesCommand}" SemanticProperties.Description="Próximo mês" />
-            <Button Grid.Column="3" Text="⚙" FontSize="20" Padding="12,0" Margin="8,0,0,0" MinimumWidthRequest="44" MinimumHeightRequest="44"
-                    Command="{Binding PersonalizarCommand}" SemanticProperties.Description="Personalizar painel" />
-        </Grid>
+        <Border Grid.Row="2" Style="{StaticResource AppCartao}" Padding="6" Margin="16,0,16,12">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
+                <Button Text="{x:Static vm:IconesCelular.Anterior}" Style="{StaticResource AppBotaoIcone}"
+                        Command="{Binding MesAnteriorCommand}" SemanticProperties.Description="Mês anterior" />
+                <Label Grid.Column="1" Text="{Binding TituloMes}" Style="{StaticResource FolhaTexto}" FontAttributes="Bold"
+                       VerticalOptions="Center" HorizontalTextAlignment="Center" />
+                <Button Grid.Column="2" Text="{x:Static vm:IconesCelular.Proximo}" Style="{StaticResource AppBotaoIcone}"
+                        Command="{Binding ProximoMesCommand}" SemanticProperties.Description="Próximo mês" />
+                <Button Grid.Column="3" Text="{x:Static vm:IconesCelular.Ajustes}" Style="{StaticResource AppBotaoIcone}"
+                        Command="{Binding PersonalizarCommand}" SemanticProperties.Description="Personalizar painel" />
+            </Grid>
+        </Border>
 
-        <ScrollView Grid.Row="2">
-            <VerticalStackLayout Padding="12,0,12,16" Spacing="10">
-                <Label Text="{Binding Aviso}" IsVisible="{Binding TemAviso}" FontSize="13" FontAttributes="Bold" TextColor="#C77700" />
+        <ScrollView Grid.Row="3">
+            <VerticalStackLayout Padding="16,0,16,20" Spacing="12">
+                <Button Text="+  Novo lançamento" Command="{Binding NovoLancamentoCommand}" Style="{StaticResource FolhaBotaoSalvar}" />
+                <Label Text="{Binding Aviso}" IsVisible="{Binding TemAviso}" Style="{StaticResource FolhaAviso}" />
 
-                <!-- Cards: Recebido / Gasto / Saldo (realizado em destaque, previsto abaixo) -->
                 <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Cards}">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="cel:CardResumo">
-                            <Border Padding="14,10" StrokeThickness="1" StrokeShape="RoundRectangle 10"
-                                    Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                                    <Label Text="{Binding Titulo}" VerticalOptions="Center"
-                                           TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray300}}" />
-                                    <Label Grid.Column="1" Text="{Binding RealizadoTexto}" FontSize="20" FontAttributes="Bold"
-                                           HorizontalTextAlignment="End">
+                            <Border Style="{StaticResource AppCartao}" Padding="16,12">
+                                <Border.Triggers>
+                                    <DataTrigger TargetType="Border" Binding="{Binding Titulo}" Value="Saldo">
+                                        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource AppSaldoClaro}, Dark={StaticResource AppSaldoEscuro}}" />
+                                        <Setter Property="StrokeThickness" Value="0" />
+                                    </DataTrigger>
+                                </Border.Triggers>
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+                                    <Label Text="{Binding Titulo}" Style="{StaticResource FolhaTexto}" FontAttributes="Bold" VerticalOptions="Center" />
+                                    <Label Grid.Column="1" Text="{Binding RealizadoTexto}" Style="{StaticResource FolhaTexto}" FontSize="20"
+                                           FontAttributes="Bold" HorizontalTextAlignment="End">
                                         <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding Titulo}" Value="Saldo">
+                                                <Setter Property="FontSize" Value="26" />
+                                            </DataTrigger>
                                             <DataTrigger TargetType="Label" Binding="{Binding Negativo}" Value="True">
-                                                <Setter Property="TextColor" Value="#D13438" />
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaErroClaro}, Dark={StaticResource FolhaErroEscuro}}" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
-                                    <Label Grid.Row="1" Grid.Column="1" Text="{Binding PrevistoTexto}" FontSize="12"
-                                           HorizontalTextAlignment="End"
-                                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                    <Label Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding PrevistoTexto}" Style="{StaticResource FolhaTextoSuave}"
+                                           HorizontalTextAlignment="End" />
                                 </Grid>
                             </Border>
                         </DataTemplate>
@@ -56,18 +66,18 @@
                 </VerticalStackLayout>
 
                 <!-- Alertas: "⚠ 2 vencidas · 3 a vencer"; cada parte abre Lançamentos com o filtro -->
-                <Border IsVisible="{Binding TemAlertas}" Padding="14,10" StrokeThickness="0" StrokeShape="RoundRectangle 10"
+                <Border IsVisible="{Binding TemAlertas}" Padding="14,10" StrokeThickness="0" StrokeShape="RoundRectangle 20"
                         BackgroundColor="{AppThemeBinding Light=#FFF4E5, Dark=#3D2A00}">
                     <HorizontalStackLayout Spacing="6">
-                        <Label Text="⚠" FontSize="16" VerticalOptions="Center" TextColor="#C77700" />
-                        <Label Text="{Binding TextoVencidas}" IsVisible="{Binding TemVencidas}" FontAttributes="Bold" TextColor="#D13438"
+                        <Label Text="⚠" FontSize="16" VerticalOptions="Center" TextColor="{AppThemeBinding Light={StaticResource FolhaAvisoClaro}, Dark={StaticResource FolhaAvisoEscuro}}" />
+                        <Label Text="{Binding TextoVencidas}" IsVisible="{Binding TemVencidas}" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource FolhaErroClaro}, Dark={StaticResource FolhaErroEscuro}}"
                                TextDecorations="Underline" VerticalOptions="Center" SemanticProperties.Hint="Abre os lançamentos vencidos">
                             <Label.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding VerVencidasCommand}" />
                             </Label.GestureRecognizers>
                         </Label>
                         <Label Text="·" IsVisible="{Binding TemSeparadorAlertas}" VerticalOptions="Center" />
-                        <Label Text="{Binding TextoAVencer}" IsVisible="{Binding TemAVencer}" FontAttributes="Bold" TextColor="#C77700"
+                        <Label Text="{Binding TextoAVencer}" IsVisible="{Binding TemAVencer}" FontAttributes="Bold" TextColor="{AppThemeBinding Light={StaticResource FolhaAvisoClaro}, Dark={StaticResource FolhaAvisoEscuro}}"
                                TextDecorations="Underline" VerticalOptions="Center" SemanticProperties.Hint="Abre os lançamentos a vencer">
                             <Label.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding VerAVencerCommand}" />
@@ -78,19 +88,17 @@
 
                 <!-- Estado vazio no lugar dos gráficos -->
                 <Label Text="{Binding TextoEstado}" IsVisible="{Binding TemEstado}" Margin="8,16" HorizontalTextAlignment="Center"
-                       TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                       TextColor="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
 
                 <!-- Gráficos: todos com largura total (o tamanho Metade/Inteiro do Windows não se aplica) -->
                 <VerticalStackLayout Spacing="10" BindableLayout.ItemsSource="{Binding Graficos}">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="g:GraficoCelular">
-                            <Border Padding="10" StrokeThickness="1" StrokeShape="RoundRectangle 10"
-                                    Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                            <Border Style="{StaticResource AppCartao}">
                                 <VerticalStackLayout Spacing="6">
-                                    <Label Text="{Binding Titulo}" FontAttributes="Bold" />
+                                    <Label Text="{Binding Titulo}" Style="{StaticResource FolhaTexto}" FontAttributes="Bold" SemanticProperties.HeadingLevel="Level2" />
                                     <Label Text="{Binding MensagemVazia}" IsVisible="{Binding Vazio}" Margin="0,12" HorizontalTextAlignment="Center"
-                                           TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                           TextColor="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
                                     <!-- Rosca com o total (ou saldo) no centro e legenda própria embaixo: valor e percentual. -->
                                     <VerticalStackLayout IsVisible="{Binding MostrarRosca}" Spacing="8">
                                         <Grid HeightRequest="{Binding Altura}">
@@ -99,15 +107,15 @@
                                                           TooltipTextPaint="{Binding Card.PincelDicaTexto}" AnimationsSpeed="00:00:00.350" />
                                             <VerticalStackLayout HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True">
                                                 <Label Text="{Binding RotuloCentro}" FontSize="12" HorizontalTextAlignment="Center"
-                                                       TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                                       TextColor="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
                                                 <!-- Saldo verde/vermelho como nos cartões do resumo; o total fica na cor normal. -->
                                                 <Label Text="{Binding ValorCentro}" FontSize="15" FontAttributes="Bold" HorizontalTextAlignment="Center">
                                                     <Label.Triggers>
                                                         <DataTrigger TargetType="Label" Binding="{Binding CentroPositivo}" Value="True">
-                                                            <Setter Property="TextColor" Value="#2E9E5B" />
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
                                                         </DataTrigger>
                                                         <DataTrigger TargetType="Label" Binding="{Binding CentroNegativo}" Value="True">
-                                                            <Setter Property="TextColor" Value="#D13438" />
+                                                            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaErroClaro}, Dark={StaticResource FolhaErroEscuro}}" />
                                                         </DataTrigger>
                                                     </Label.Triggers>
                                                 </Label>
@@ -121,7 +129,7 @@
                                                                  VerticalOptions="Center" />
                                                         <Label Grid.Column="1" Text="{Binding Nome}" LineBreakMode="TailTruncation" VerticalOptions="Center" />
                                                         <Label Grid.Column="2" Text="{Binding Valor}" VerticalOptions="Center"
-                                                               TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                                               TextColor="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
                                                         <Label Grid.Column="3" Text="{Binding Percentual}" FontAttributes="Bold" WidthRequest="44"
                                                                HorizontalTextAlignment="End" VerticalOptions="Center" />
                                                     </Grid>
@@ -142,7 +150,7 @@
             </VerticalStackLayout>
         </ScrollView>
 
-        <ActivityIndicator Grid.Row="2" IsRunning="{Binding Carregando}" IsVisible="{Binding Carregando}"
+        <ActivityIndicator Grid.Row="3" IsRunning="{Binding Carregando}" IsVisible="{Binding Carregando}"
                            HorizontalOptions="Center" VerticalOptions="Start" Margin="0,24,0,0" />
     </Grid>
 </ContentPage>
