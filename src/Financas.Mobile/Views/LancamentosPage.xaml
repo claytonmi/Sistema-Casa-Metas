@@ -30,15 +30,18 @@
             <HorizontalStackLayout Spacing="8" Padding="16,0,16,8" BindableLayout.ItemsSource="{Binding Filtros}">
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="vm:OpcaoFiltro">
-                        <Button Style="{StaticResource AppBotaoSecundario}" Text="{Binding Texto}" CornerRadius="22"
-                                Command="{Binding Escolher}" CommandParameter="{Binding .}">
-                            <Button.Triggers>
-                                <DataTrigger TargetType="Button" Binding="{Binding Selecionado}" Value="True">
-                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
-                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
-                                </DataTrigger>
-                            </Button.Triggers>
-                        </Button>
+                        <!-- Dois botões em vez de DataTrigger: o gatilho com AppThemeBinding não devolvia a cor original ao
+                             desmarcar (o botão ficava verde). Aqui só a visibilidade muda. -->
+                        <Grid>
+                            <Button Style="{StaticResource AppBotaoSecundario}" Text="{Binding Texto}" CornerRadius="22"
+                                    IsVisible="{Binding NaoSelecionado}"
+                                    Command="{Binding Escolher}" CommandParameter="{Binding .}" />
+                            <Button Style="{StaticResource AppBotaoSecundario}" Text="{Binding Texto}" CornerRadius="22"
+                                    IsVisible="{Binding Selecionado}"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}"
+                                    TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}"
+                                    Command="{Binding Escolher}" CommandParameter="{Binding .}" />
+                        </Grid>
                     </DataTemplate>
                 </BindableLayout.ItemTemplate>
             </HorizontalStackLayout>

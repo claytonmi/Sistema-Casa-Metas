@@ -37,5 +37,9 @@ public partial class OpcaoFiltro(FiltroLancamentos filtro, string texto, IComman
     public string Texto { get; } = texto;
     public ICommand Escolher { get; } = escolher;
 
-    [ObservableProperty] public partial bool Selecionado { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NaoSelecionado))]
+    public partial bool Selecionado { get; set; }
+
+    public bool NaoSelecionado => !Selecionado;
 }

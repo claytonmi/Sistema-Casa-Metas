@@ -44,6 +44,12 @@
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
                                 <Border Style="{StaticResource FolhaSegmento}" SemanticProperties.Description="Despesa">
                                     <Border.Triggers>
+                                        <!-- Estado desmarcado explícito: o MAUI não restaura cores com AppThemeBinding ao desligar um gatilho. -->
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsDespesa}" Value="False">
+                                            <Setter Property="BackgroundColor" Value="Transparent" />
+                                            <Setter Property="Stroke" Value="Transparent" />
+                                            <Setter Property="StrokeThickness" Value="0" />
+                                        </DataTrigger>
                                         <DataTrigger TargetType="Border" Binding="{Binding IsDespesa}" Value="True">
                                             <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaSegmentoAtivoClaro}, Dark={StaticResource FolhaSegmentoAtivoEscuro}}" />
                                             <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaBordaClaro}, Dark={StaticResource FolhaBordaEscuro}}" />
@@ -61,6 +67,11 @@
                                 </Border>
                                 <Border Grid.Column="1" Style="{StaticResource FolhaSegmento}" SemanticProperties.Description="Recebimento">
                                     <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsRecebimento}" Value="False">
+                                            <Setter Property="BackgroundColor" Value="Transparent" />
+                                            <Setter Property="Stroke" Value="Transparent" />
+                                            <Setter Property="StrokeThickness" Value="0" />
+                                        </DataTrigger>
                                         <DataTrigger TargetType="Border" Binding="{Binding IsRecebimento}" Value="True">
                                             <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaSegmentoAtivoClaro}, Dark={StaticResource FolhaSegmentoAtivoEscuro}}" />
                                             <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaBordaClaro}, Dark={StaticResource FolhaBordaEscuro}}" />
@@ -90,6 +101,9 @@
                                                            TextColor="{AppThemeBinding Light={StaticResource FolhaDespesaClaro}, Dark={StaticResource FolhaDespesaEscuro}}"
                                                            SemanticProperties.Description="{Binding RotuloValor}">
                                         <views:EntradaSemLinha.Triggers>
+                                            <DataTrigger TargetType="views:EntradaSemLinha" Binding="{Binding IsRecebimento}" Value="False">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaDespesaClaro}, Dark={StaticResource FolhaDespesaEscuro}}" />
+                                            </DataTrigger>
                                             <DataTrigger TargetType="views:EntradaSemLinha" Binding="{Binding IsRecebimento}" Value="True">
                                                 <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource FolhaRecebimentoClaro}, Dark={StaticResource FolhaRecebimentoEscuro}}" />
                                             </DataTrigger>
@@ -167,6 +181,10 @@
                                             BackgroundColor="Transparent" VerticalOptions="Center"
                                             Stroke="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}">
                                         <Border.Triggers>
+                                            <DataTrigger TargetType="Border" Binding="{Binding JaPago}" Value="False">
+                                                <Setter Property="BackgroundColor" Value="Transparent" />
+                                                <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaTextoSuaveClaro}, Dark={StaticResource FolhaTextoSuaveEscuro}}" />
+                                            </DataTrigger>
                                             <DataTrigger TargetType="Border" Binding="{Binding JaPago}" Value="True">
                                                 <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource FolhaDestaqueClaro}, Dark={StaticResource FolhaDestaqueEscuro}}" />
                                                 <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource FolhaDestaqueClaro}, Dark={StaticResource FolhaDestaqueEscuro}}" />
