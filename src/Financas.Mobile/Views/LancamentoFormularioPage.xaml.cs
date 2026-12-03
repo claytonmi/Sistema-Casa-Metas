@@ -39,6 +39,7 @@ public partial class LancamentoFormularioPage : ContentPage
             // Começa abaixo da tela mesmo numa folha alta (ou antes de medida): nada aparece antes da animação.
             Folha.TranslationY = Math.Max(Math.Max(Raiz.Height, Folha.Height), 2000);
             await Folha.TranslateToAsync(0, 0, 260, Easing.CubicOut);
+            if (_vm.IsNovo && !_fechando) ValorEntrada.Focus();
         }
         catch (Exception ex)
         {
@@ -53,8 +54,6 @@ public partial class LancamentoFormularioPage : ContentPage
         if (!_fechando) _vm.CancelarCommand.Execute(null);
         return true;
     }
-
-    private void ValorGrande_Tocado(object? sender, TappedEventArgs e) => ValorEntrada.Focus();
 
     /// <summary>Altura máxima da rolagem = espaço da tela menos título, botão e folgas.</summary>
     private void AjustarAltura()

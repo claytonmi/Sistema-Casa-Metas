@@ -14,10 +14,7 @@ using Financas.Mobile.Infra;
 namespace Financas.Mobile.ViewModels;
 
 /// <summary>
-/// Formulário completo de novo lançamento ou de edição (tipo, descrição, valor, categoria, vencimento, repetição,
-/// "Já pago", observação), mostrado como folha (tipo em botões, valor em destaque, categorias em quadradinhos com
-/// ícone). Grava pelos mesmos serviços do Windows; validações e textos vêm de
-/// <see cref="FormularioLancamentoCelular"/> e <see cref="VisualLancamentoCelular"/>. Categorias: só as ativas do tipo (são mantidas no computador).
+/// Folha de lançamento rápido e edição, com gravação pelos mesmos serviços do Windows.
 /// </summary>
 public partial class LancamentoFormularioViewModel(
     LancamentoService lancamentos, EdicaoService edicao, CategoriaService categoriasServico,
@@ -31,8 +28,9 @@ public partial class LancamentoFormularioViewModel(
         nameof(ErroValor), nameof(TemErroValor), nameof(ErroParcelas), nameof(TemErroParcelas), nameof(PodeSalvar),
         nameof(TemMensagemErro), nameof(RotuloValor), nameof(RotuloJaPago), nameof(MostraParcelas),
         nameof(MostraDataFim), nameof(MostraDatePickerFim), nameof(Tipo), nameof(Repeticao),
-        nameof(IsDespesa), nameof(IsRecebimento), nameof(ValorEmDestaque), nameof(RotuloVencimento), nameof(TextoSalvar),
-        nameof(GlifoMaisOpcoes), nameof(SemCategorias), nameof(TamanhoValorEmDestaque), nameof(LegendaValor), nameof(DescricaoVencimento),
+        nameof(IsDespesa), nameof(IsRecebimento), nameof(RotuloVencimento), nameof(TextoSalvar),
+        nameof(GlifoMaisOpcoes), nameof(SemCategorias), nameof(LegendaValor), nameof(DescricaoVencimento),
+        nameof(ResumoOpcoes), nameof(PlaceholderDescricao),
     ];
 
     private Guid _id;
@@ -48,16 +46,16 @@ public partial class LancamentoFormularioViewModel(
     public IReadOnlyList<string> Repeticoes { get; } = ["Único", "Fixo mensal", "Parcelado"];
     private List<Categoria> _categorias = [];
 
-    /// <summary>Quadradinhos de categoria (só as ativas do tipo, mais a atual na edição).</summary>
-    [ObservableProperty] public partial IReadOnlyList<CategoriaOpcao> Categorias { get; set; } = [];
-    public bool SemCategorias => Categorias.Count == 0;
+    [ObservableProperty] public partial IList<string> NomesCategorias { get; set; } = [];
+    [ObservableProperty] public partial bool CarregandoCategorias { get; set; }
+    public bool SemCategorias => !CarregandoCategorias && NomesCategorias.Count == 0;
 
-    /// <summary>"Mais opções" (repetição, parcelas, data final e observação) aberto.</summary>
+    /// <summary>Exibe vencimento, pagamento, repetição e observação.</summary>
     [ObservableProperty] public partial bool MaisOpcoesAbertas { get; set; }
     public string GlifoMaisOpcoes => MaisOpcoesAbertas ? IconesCelular.Recolher : IconesCelular.Expandir;
 
     public bool IsNovo { get; private set; } = true;
-    public string Titulo => IsNovo ? "Novo lançamento" : "Editar lançamento";
+    public string Titulo => IsNovo ? "Lançamento rápido" : "Editar lançamento";
     public string? AvisoEscopo { get; private set; }
     public bool TemAvisoEscopo => AvisoEscopo is not null;
 
@@ -65,7 +63,7 @@ public partial class LancamentoFormularioViewModel(
     [ObservableProperty] public partial int RepeticaoIndice { get; set; }
     [ObservableProperty] public partial string Descricao { get; set; } = "";
     [ObservableProperty] public partial string ValorTexto { get; set; } = "";
-    /// <summary>Índice em <see cref="Categorias"/>; -1 = nenhuma.</summary>
+    /// <summary>Índice em <see cref="NomesCategorias"/>; -1 = nenhuma.</summary>
     [ObservableProperty] public partial int CategoriaIndice { get; set; } = -1;
 
     public Categoria? Categoria => CategoriaIndice >= 0 && CategoriaIndice < _categorias.Count ? _categorias[CategoriaIndice] : null;
@@ -83,8 +81,15 @@ public partial class LancamentoFormularioViewModel(
     public TipoRepeticao Repeticao => RepeticoesValor[Math.Clamp(RepeticaoIndice, 0, RepeticoesValor.Length - 1)];
     public bool IsDespesa => Tipo == TipoLancamento.Despesa;
     public bool IsRecebimento => Tipo == TipoLancamento.Recebimento;
-    public string ValorEmDestaque => VisualLancamentoCelular.ValorEmDestaque(ValorTexto);
-    public double TamanhoValorEmDestaque => VisualLancamentoCelular.TamanhoValorEmDestaque(ValorEmDestaque);
+    private string DescricaoEfetiva => IsNovo && string.IsNullOrWhiteSpace(Descricao)
+        ? Categoria?.Nome ?? ""
+        : Descricao ?? "";
+    public string PlaceholderDescricao => IsNovo ? Categoria?.Nome ?? "Descrição opcional" : "Descrição";
+    private string RotuloRepeticao => Repeticoes[Math.Clamp(RepeticaoIndice, 0, Repeticoes.Count - 1)];
+    public string ResumoOpcoes => IsNovo
+        ? $"{RotuloVencimento} · {RotuloRepeticao} · {EstadoPagamento}"
+        : $"{RotuloVencimento} · {RotuloRepeticao}";
+    private string EstadoPagamento => JaPago ? RotuloJaPago : "Pendente";
     public string LegendaValor => VisualLancamentoCelular.LegendaValor(Repeticao, IsNovo);
     public string RotuloVencimento => Vencimento is { } v ? VisualLancamentoCelular.RotuloData(DateOnly.FromDateTime(v), relogio.Hoje) : "Escolher data";
     public string DescricaoVencimento => VisualLancamentoCelular.DescricaoVencimento(RotuloVencimento);
@@ -107,7 +112,8 @@ public partial class LancamentoFormularioViewModel(
 
     public bool PodeSalvar =>
         !Salvando
-        && Descricao.Trim().Length > 0
+        && !CarregandoCategorias
+        && !string.IsNullOrWhiteSpace(DescricaoEfetiva)
         && ValorParser.TryParse(ValorTexto, out _)
         && Categoria is not null
         && Vencimento is not null
@@ -166,22 +172,23 @@ public partial class LancamentoFormularioViewModel(
     {
         var versao = ++_versaoCategorias;
         var (tipo, original) = (Tipo, _categoriaOriginalId);
-        var lista = await Task.Run(() => categoriasServico.ListarParaSelecaoAsync(tipo, original));
-        if (versao != _versaoCategorias) return; // resposta antiga: o tipo mudou de novo
-        CategoriaIndice = -1;
-        _categorias = lista;
-        Categorias = lista.Select(c => new CategoriaOpcao(c, Escolher)).ToList();
-
-        void Escolher(CategoriaOpcao opcao)
+        CarregandoCategorias = true;
+        try
         {
-            var indice = Categorias.ToList().IndexOf(opcao);
-            if (indice >= 0) CategoriaIndice = indice;
+            CategoriaIndice = -1;
+            _categorias = [];
+            NomesCategorias = [];
+            var lista = await Task.Run(() => categoriasServico.ListarParaSelecaoAsync(tipo, original));
+            if (versao != _versaoCategorias) return;
+            _categorias = lista;
+            NomesCategorias = lista.Select(c => c.Nome).ToList();
+            if (IsNovo)
+                CategoriaIndice = lista.FindIndex(c => string.Equals(c.Nome.Trim(), "Outros", StringComparison.OrdinalIgnoreCase));
         }
-    }
-
-    partial void OnCategoriaIndiceChanged(int value)
-    {
-        for (var i = 0; i < Categorias.Count; i++) Categorias[i].Selecionada = i == value;
+        finally
+        {
+            if (versao == _versaoCategorias) CarregandoCategorias = false;
+        }
     }
 
     [RelayCommand]
@@ -237,8 +244,8 @@ public partial class LancamentoFormularioViewModel(
         OnPropertyChanged(nameof(Repeticao));
         OnPropertyChanged(nameof(IsDespesa));
         OnPropertyChanged(nameof(IsRecebimento));
-        OnPropertyChanged(nameof(ValorEmDestaque));
-        OnPropertyChanged(nameof(TamanhoValorEmDestaque));
+        OnPropertyChanged(nameof(ResumoOpcoes));
+        OnPropertyChanged(nameof(PlaceholderDescricao));
         OnPropertyChanged(nameof(LegendaValor));
         OnPropertyChanged(nameof(RotuloVencimento));
         OnPropertyChanged(nameof(DescricaoVencimento));
@@ -263,6 +270,7 @@ public partial class LancamentoFormularioViewModel(
     [RelayCommand(CanExecute = nameof(PodeSalvar))]
     private async Task SalvarAsync()
     {
+        if (!PodeSalvar) return;
         if (!ValorParser.TryParse(ValorTexto, out var valor) || Categoria is not { } categoria || Vencimento is not { } venc) return;
         var vencimento = DateOnly.FromDateTime(venc);
         Salvando = true;
@@ -278,7 +286,7 @@ public partial class LancamentoFormularioViewModel(
             if (IsNovo)
             {
                 var novo = new NovoLancamento(
-                    Tipo, Descricao, valor, categoria.Id, vencimento, Repeticao,
+                    Tipo, DescricaoEfetiva, valor, categoria.Id, vencimento, Repeticao,
                     DataFim: MostraDataFim && TemDataFim && DataFim is { } fim ? DateOnly.FromDateTime(fim) : null,
                     TotalParcelas: IsParcelado ? int.Parse(TotalParcelasTexto.Trim(), PtBr) : null,
                     ParcelaAtual: IsParcelado ? int.Parse(ParcelaAtualTexto.Trim(), PtBr) : 1,
