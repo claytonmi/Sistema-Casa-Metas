@@ -14,7 +14,7 @@
     <ApplicationTitle>Casa &amp; Metas</ApplicationTitle>
     <ApplicationId>br.casametas.app</ApplicationId>
     <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationVersion>2</ApplicationVersion>
 
     <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
   </PropertyGroup>

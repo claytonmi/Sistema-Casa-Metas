@@ -31,6 +31,10 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 [Tasks]
 Name: "desktopicon"; Description: "Criar um atalho na área de trabalho"; GroupDescription: "Atalhos adicionais:"; Flags: unchecked
 
+[InstallDelete]
+; Remove o APK de uma instalação anterior: se este pacote vier sem APK, o celular não baixa uma versão velha sem ninguém perceber.
+Type: filesandordirs; Name: "{app}\app"
+
 [Files]
 ; Inclui a subpasta app\ (CasaMetas.apk e versao.txt) quando o publish.ps1 a gerou; sem APK ela simplesmente não existe.
 Source: "..\artifacts\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

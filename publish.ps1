@@ -19,7 +19,13 @@ function Publicar-Apk {
     if ($workloads -notmatch 'maui-android') { Write-Warning "Workload maui-android não instalado; pacote sem APK."; return }
     $keystore = $env:CASAMETAS_KEYSTORE
     if (-not $keystore -or -not (Test-Path $keystore)) { Write-Warning "CASAMETAS_KEYSTORE não definido ou arquivo inexistente; pacote sem APK."; return }
-    if (-not $env:CASAMETAS_KEYSTORE_SENHA) { Write-Warning "CASAMETAS_KEYSTORE_SENHA não definido; pacote sem APK."; return }
+    if (-not $env:CASAMETAS_KEYSTORE_SENHA) {
+        # Pede a senha aqui mesmo (sem mostrar na tela), para não depender de defini-la antes no mesmo terminal.
+        $segura = Read-Host "Senha do keystore (Enter vazio = gerar sem o app Android)" -AsSecureString
+        $senha = [Net.NetworkCredential]::new('', $segura).Password
+        if (-not $senha) { Write-Warning "Senha do keystore não informada; pacote sem APK."; return }
+        $env:CASAMETAS_KEYSTORE_SENHA = $senha
+    }
 
     # SDK do Android e JDK: variável do processo, senão a do usuário (terminais abertos antes de defini-la não a veem),
     # senão o local padrão. Passados explicitamente ao build.
@@ -54,6 +60,7 @@ function Publicar-Apk {
     Write-Host "APK incluído em artifacts\publish\app (versão $codigo)."
 }
 try { Publicar-Apk } catch { Write-Warning "Falha ao gerar o APK: $($_.Exception.Message). Pacote sem APK." }
+$semApk = -not (Test-Path artifacts/publish/app/CasaMetas.apk)
 
 # Inno Setup: CASAMETAS_ISCC (processo ou usuário), o PATH, o registro da instalação e os locais padrão.
 $innoRegistro = Get-ItemProperty 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
@@ -77,4 +84,9 @@ if ($iscc) {
     Write-Host "Instalador gerado em artifacts\installer\SistemaCasaMetasSetup-$versao.exe"
 } else {
     Write-Host "Inno Setup não encontrado. Instale o Inno Setup 6 (https://jrsoftware.org/isinfo.php) ou defina CASAMETAS_ISCC com o caminho do ISCC.exe, e rode .\publish.ps1 novamente para gerar o instalador. Etapa ignorada."
+}
+
+if ($semApk) {
+    Write-Host ""
+    Write-Host "ATENÇÃO: este pacote saiu SEM o app Android (veja os avisos acima). O celular não terá app para baixar pelo QR code." -ForegroundColor Yellow
 }
