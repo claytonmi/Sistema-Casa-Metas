@@ -10,6 +10,8 @@ using Financas.App.Mensagens;
 using Financas.App.ViewModels.Graficos;
 using Financas.Application;
 using Financas.Domain;
+using Financas.Domain.Entidades;
+using Financas.Application.Lancamentos;
 using Financas.Application.Painel;
 using Financas.Application.Usuarios;
 
@@ -17,6 +19,7 @@ namespace Financas.App.ViewModels;
 
 public partial class InicioViewModel : ObservableObject
 {
+    private static readonly CultureInfo PtBr = new("pt-BR");
     private readonly ResumoService _resumo;
     private readonly PainelService _painel;
     private readonly GraficoViewModelFactory _fabrica;
@@ -27,14 +30,22 @@ public partial class InicioViewModel : ObservableObject
     private readonly DispositivoService _dispositivos;
     private readonly UsuarioService _usuarios;
     private readonly IFonteTemaGrafico _tema;
+    private readonly LancamentoService _lancamentos;
+    private readonly Func<DarBaixaViewModel> _novaBaixa;
     private int _versaoCarga;
+    private Guid? _idUltimaBaixa;
+
+    /// <summary>Máximo de linhas em "Contas pendentes"; ao dar baixa, as seguintes entram na lista.</summary>
+    public const int MaximoPendentes = 8;
 
     public InicioViewModel(
         ResumoService resumo, PainelService painel, GraficoViewModelFactory fabrica,
         MesNavegavel mes, IRelogio relogio, IDialogos dialogos, INavegacao navegacao,
         Func<PersonalizarPainelViewModel> novoPersonalizar, DispositivoService dispositivos, UsuarioService usuarios,
-        IFonteTemaGrafico tema)
+        IFonteTemaGrafico tema, LancamentoService lancamentos, Func<DarBaixaViewModel> novaBaixa)
     {
+        _lancamentos = lancamentos;
+        _novaBaixa = novaBaixa;
         _dispositivos = dispositivos;
         _usuarios = usuarios;
         _tema = tema;
@@ -58,6 +69,8 @@ public partial class InicioViewModel : ObservableObject
     public MesNavegavel Mes { get; }
     public ObservableCollection<GraficoCardViewModel> Graficos { get; } = [];
     public ObservableCollection<LancamentoItem> Ultimos { get; } = [];
+    /// <summary>Vencidas e a vencer em 7 dias, de qualquer mês (as mesmas dos alertas), da mais antiga para a mais nova.</summary>
+    public ObservableCollection<LancamentoItem> Pendentes { get; } = [];
 
     [ObservableProperty] private decimal _recebimentosRealizado;
     [ObservableProperty] private decimal _recebimentosPrevisto;
@@ -87,6 +100,21 @@ public partial class InicioViewModel : ObservableObject
     public bool TemVencidas => QtdVencidas > 0;
     public bool TemAVencer => QtdAVencer > 0;
     public bool SemUltimos => Ultimos.Count == 0;
+    public bool SemPendentes => Pendentes.Count == 0;
+
+    /// <summary>"Mostrando 8 de 12"; null quando todas cabem na lista.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TemMaisPendentes))]
+    private string? _textoMaisPendentes;
+
+    public bool TemMaisPendentes => TextoMaisPendentes is not null;
+
+    /// <summary>Confirmação da última baixa rápida, com "Desfazer"; null = nada a desfazer.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TemUltimaBaixa))]
+    private string? _textoUltimaBaixa;
+
+    public bool TemUltimaBaixa => TextoUltimaBaixa is not null;
 
     /// <summary>"Celulares: Clayton — hoje 19:42 · Esposa — nunca"; null sem celular vinculado (a linha some).</summary>
     [ObservableProperty]
@@ -116,6 +144,7 @@ public partial class InicioViewModel : ObservableObject
         var resumo = await _resumo.DoMesAsync(ano, mes);
         var celulares = await MontarTextoCelularesAsync();
         var alertas = await _resumo.AlertasAsync();
+        List<Lancamento> pendentes = [.. await _lancamentos.VencidosAsync(), .. await _lancamentos.AVencerAsync()];
         // Mesclado com o catálogo: gráfico novo de uma versão mais nova aparece no fim, visível, num painel já salvo.
         var preferencias = PainelPadrao.Mesclar(await _painel.ObterAsync()).Where(p => p.Visivel).ToList();
         var cards = new List<GraficoCardViewModel>();
@@ -151,6 +180,10 @@ public partial class InicioViewModel : ObservableObject
         Ultimos.Clear();
         foreach (var l in resumo.Ultimos) Ultimos.Add(new LancamentoItem(l, hoje));
         OnPropertyChanged(nameof(SemUltimos));
+        Pendentes.Clear();
+        foreach (var l in pendentes.Take(MaximoPendentes)) Pendentes.Add(new LancamentoItem(l, hoje));
+        OnPropertyChanged(nameof(SemPendentes));
+        TextoMaisPendentes = pendentes.Count > MaximoPendentes ? $"Mostrando {MaximoPendentes} de {pendentes.Count}" : null;
         TextoCelulares = celulares;
 
         // Cores do tema de agora: se o tema mudou enquanto os gráficos carregavam, os cartões novos (montados com o
@@ -198,6 +231,61 @@ public partial class InicioViewModel : ObservableObject
         if (dia == hoje) return $"hoje {hora}";
         if (dia == hoje.AddDays(-1)) return $"ontem {hora}";
         return local.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    // ---- Baixa rápida ----
+
+    /// <summary>Um clique: paga hoje, pelo valor previsto. "Desfazer" cobre o clique errado, por isso não pergunta antes.</summary>
+    [RelayCommand]
+    private Task BaixaRapidaAsync(LancamentoItem item) => ExecutarAsync(async () =>
+    {
+        EsquecerUltimaBaixa();
+        await _lancamentos.DarBaixaAsync(item.Id, _relogio.Hoje, item.Valor);
+        _idUltimaBaixa = item.Id;
+        TextoUltimaBaixa = $"\"{item.Descricao}\" — {item.Valor.ToString("C2", PtBr)}, " +
+            $"{(item.Tipo == TipoLancamento.Recebimento ? "recebido" : "pago")} hoje.";
+        await CarregarAsync();
+    });
+
+    /// <summary>Paga em outra data ou por outro valor (juros, desconto): abre o diálogo de baixa.</summary>
+    [RelayCommand]
+    private Task BaixaDetalhadaAsync(LancamentoItem item) => ExecutarAsync(async () =>
+    {
+        var baixa = _novaBaixa();
+        baixa.Preparar(item);
+        if (!await _dialogos.MostrarBaixaAsync(baixa)) return;
+        EsquecerUltimaBaixa();
+        await CarregarAsync();
+    });
+
+    [RelayCommand]
+    private Task DesfazerBaixaAsync() => ExecutarAsync(async () =>
+    {
+        if (_idUltimaBaixa is not { } id) return;
+        EsquecerUltimaBaixa();
+        await _lancamentos.EstornarAsync(id);
+        await CarregarAsync();
+    });
+
+    /// <summary>Some com o aviso de "Desfazer" (nova baixa, ou volta ao Início depois de passar por outra tela).</summary>
+    public void EsquecerUltimaBaixa()
+    {
+        _idUltimaBaixa = null;
+        TextoUltimaBaixa = null;
+    }
+
+    /// <summary>Erro vira diálogo e a tela é recarregada: a conta pode ter sido paga ou excluída pelo celular.</summary>
+    private async Task ExecutarAsync(Func<Task> acao)
+    {
+        try
+        {
+            await acao();
+        }
+        catch (RegraNegocioException ex)
+        {
+            await _dialogos.MostrarErroAsync(ex.Message);
+            await CarregarAsync();
+        }
     }
 
     [RelayCommand]
