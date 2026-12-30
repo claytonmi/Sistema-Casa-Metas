@@ -75,7 +75,8 @@ public class InicioLayoutRoscaTests
             var vm = new InicioViewModel(sp.GetRequiredService<ResumoService>(), sp.GetRequiredService<PainelService>(),
                 new GraficoViewModelFactory(sp.GetRequiredService<GraficosService>(), fonte), new MesNavegavel(relogio),
                 relogio, null!, new Navegacao(), () => throw new NotSupportedException(),
-                sp.GetRequiredService<DispositivoService>(), sp.GetRequiredService<UsuarioService>(), fonte);
+                sp.GetRequiredService<DispositivoService>(), sp.GetRequiredService<UsuarioService>(), fonte,
+                sp.GetRequiredService<LancamentoService>(), () => throw new NotSupportedException());
             var pagina = new InicioPage(vm);
 
             // Como na MainWindow: NavigationView com o menu à esquerda, aberto.

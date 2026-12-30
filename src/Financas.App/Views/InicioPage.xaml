@@ -113,15 +113,23 @@
             <TextBlock Text="{Binding TextoCelulares}" Style="{StaticResource Secundario}" TextWrapping="Wrap"
                        Margin="0,0,0,12" Visibility="{Binding TemCelulares, Converter={StaticResource BoolVis}}" />
 
-            <!-- Alertas -->
-            <ui:InfoBar Severity="Error" Title="Vencidas" Message="{Binding TextoVencidas}" IsOpen="True" IsClosable="False"
-                        Margin="0,0,0,8" Visibility="{Binding TemVencidas, Converter={StaticResource BoolVis}}">
-                <ui:Button Content="Ver lançamentos" Command="{Binding VerVencidasCommand}" />
-            </ui:InfoBar>
-            <ui:InfoBar Severity="Warning" Title="A vencer" Message="{Binding TextoAVencer}" IsOpen="True" IsClosable="False"
-                        Margin="0,0,0,8" Visibility="{Binding TemAVencer, Converter={StaticResource BoolVis}}">
-                <ui:Button Content="Ver lançamentos" Command="{Binding VerAVencerCommand}" />
-            </ui:InfoBar>
+            <!-- Alertas. O botão fica ao lado: o InfoBar do WPF-UI não mostra o próprio Content. -->
+            <Grid Margin="0,0,0,8" Visibility="{Binding TemVencidas, Converter={StaticResource BoolVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:InfoBar Severity="Error" Title="Vencidas" Message="{Binding TextoVencidas}" IsOpen="True" IsClosable="False" />
+                <ui:Button Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Stretch" Content="Ver lançamentos" Command="{Binding VerVencidasCommand}" />
+            </Grid>
+            <Grid Margin="0,0,0,8" Visibility="{Binding TemAVencer, Converter={StaticResource BoolVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:InfoBar Severity="Warning" Title="A vencer" Message="{Binding TextoAVencer}" IsOpen="True" IsClosable="False" />
+                <ui:Button Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Stretch" Content="Ver lançamentos" Command="{Binding VerAVencerCommand}" />
+            </Grid>
             <!-- Cards -->
             <Grid Margin="0,4,0,16">
                 <Grid.ColumnDefinitions>
@@ -163,6 +171,77 @@
                     </StackPanel>
                 </ui:CardControl>
             </Grid>
+
+            <!-- Contas pendentes: baixa rápida sem sair do painel -->
+            <Grid Margin="0,0,0,8">
+                <TextBlock Text="Contas pendentes" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding TextoMaisPendentes}" Style="{StaticResource Secundario}"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                           Visibility="{Binding TemMaisPendentes, Converter={StaticResource BoolVis}}" />
+            </Grid>
+            <Grid Margin="0,0,0,8" Visibility="{Binding TemUltimaBaixa, Converter={StaticResource BoolVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:InfoBar Severity="Success" Title="Baixa feita" Message="{Binding TextoUltimaBaixa}" IsOpen="True" IsClosable="False" />
+                <ui:Button Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Stretch" Content="Desfazer" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding DesfazerBaixaCommand}" />
+            </Grid>
+            <Border Padding="16,12" CornerRadius="8" Margin="0,0,0,16"
+                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Nenhuma conta vencida ou a vencer nos próximos 7 dias" Opacity="0.7"
+                               Visibility="{Binding SemPendentes, Converter={StaticResource BoolVis}}" />
+                    <ItemsControl x:Name="ListaPendentes" ItemsSource="{Binding Pendentes}" Grid.IsSharedSizeScope="True">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Valor" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Baixa" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding VencimentoTexto}" Opacity="0.7" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="Situacao" Grid.Column="1" Text="{Binding Situacao}" VerticalAlignment="Center" />
+                                    <Grid Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Descricao}" ToolTip="{Binding Descricao}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Parcela}" Margin="8,0,0,0" Opacity="0.7" />
+                                    </Grid>
+                                    <TextBlock Grid.Column="3" Text="{Binding ValorAssinado, Converter={StaticResource Moeda}}"
+                                               FontWeight="SemiBold" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"
+                                               Foreground="{Binding ValorAssinado, Converter={StaticResource CorValor}}" />
+                                    <ui:Button Grid.Column="4" Content="{Binding RotuloMarcarPago}" HorizontalAlignment="Stretch"
+                                               ToolTip="Dá baixa com a data de hoje e o valor previsto"
+                                               CommandParameter="{Binding}"
+                                               Command="{Binding DataContext.BaixaRapidaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="CheckmarkCircle24" Filled="True" Foreground="#2E9E5B" />
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                    <ui:Button Grid.Column="5" Icon="{ui:SymbolIcon Edit24}" Appearance="Transparent" Margin="4,0,0,0"
+                                               ToolTip="Outra data ou valor..." AutomationProperties.Name="Outra data ou valor"
+                                               CommandParameter="{Binding}"
+                                               Command="{Binding DataContext.BaixaDetalhadaCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Vencido}" Value="True">
+                                        <Setter TargetName="Situacao" Property="Foreground" Value="#D13438" />
+                                        <Setter TargetName="Situacao" Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
 
             <!-- Gráficos: WrapPanel; Inteiro ocupa a linha, Metade ocupa metade -->
             <ItemsControl x:Name="GradeGraficos" ItemsSource="{Binding Graficos}" Margin="0,0,0,8">
